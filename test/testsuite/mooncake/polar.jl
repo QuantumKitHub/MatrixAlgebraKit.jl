@@ -25,33 +25,37 @@ function test_mooncake_left_polar(
         A = instantiate_matrix(T, sz)
         m, n = size(A)
         @assert m >= n
-        alg = MatrixAlgebraKit.select_algorithm(left_polar, A)
-        WP, ΔWP = ad_left_polar_setup(A)
-        output_tangent = Mooncake.primal_to_tangent!!(Mooncake.zero_tangent(WP), ΔWP)
+        algs = A isa Diagonal ? (MatrixAlgebraKit.select_algorithm(left_polar, A),) :
+                                (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
+        @testset for alg in algs
+            A = instantiate_matrix(T, sz)
+            WP, ΔWP = ad_left_polar_setup(A)
+            output_tangent = Mooncake.primal_to_tangent!!(Mooncake.zero_tangent(WP), ΔWP)
 
-        Mooncake.TestUtils.test_rule(
-            rng, left_polar, A, alg;
-            output_tangent, atol, rtol
-        )
-        Mooncake.TestUtils.test_rule(
-            rng, call_and_zero!, left_polar!, A, alg;
-            output_tangent, atol, rtol, is_primitive = false
-        )
+            Mooncake.TestUtils.test_rule(
+                rng, left_polar, A, alg;
+                output_tangent, atol, rtol, is_primitive = !(alg isa MatrixAlgebraKit.PolarViaSVD)
+            )
+            Mooncake.TestUtils.test_rule(
+                rng, call_and_zero!, left_polar!, A, alg;
+                output_tangent, atol, rtol, is_primitive = false
+            )
 
-        A = instantiate_rank_deficient_matrix(T, (m, n))
-        Mooncake.TestUtils.test_rule(
-            rng, polar_P_wrapper, left_polar, A, alg;
-            atol, rtol, is_primitive = false
-        )
-        L, R = rank_deficient_factors(T, (m, n))
-        Mooncake.TestUtils.test_rule(
-            rng, left_polar_rank_deficient_wrapper, left_polar, L, R, alg;
-            atol, rtol, is_primitive = false
-        )
-        Mooncake.TestUtils.test_rule(
-            rng, left_polar!_rank_deficient_wrapper, left_polar!, L, R, alg;
-            atol, rtol, is_primitive = false
-        )
+            A = instantiate_rank_deficient_matrix(T, (m, n))
+            Mooncake.TestUtils.test_rule(
+                rng, polar_P_wrapper, left_polar, A, alg;
+                atol, rtol, is_primitive = false
+            )
+            L, R = rank_deficient_factors(T, (m, n))
+            Mooncake.TestUtils.test_rule(
+                rng, left_polar_rank_deficient_wrapper, left_polar, L, R, alg;
+                atol, rtol, is_primitive = false
+            )
+            Mooncake.TestUtils.test_rule(
+                rng, left_polar!_rank_deficient_wrapper, left_polar!, L, R, alg;
+                atol, rtol, is_primitive = false
+            )
+        end
     end
 end
 
@@ -69,32 +73,36 @@ function test_mooncake_right_polar(
         A = instantiate_matrix(T, sz)
         m, n = size(A)
         @assert m <= n
-        alg = MatrixAlgebraKit.select_algorithm(right_polar, A)
-        PWᴴ, ΔPWᴴ = ad_right_polar_setup(A)
-        output_tangent = Mooncake.primal_to_tangent!!(Mooncake.zero_tangent(PWᴴ), ΔPWᴴ)
+        algs = A isa Diagonal ? (MatrixAlgebraKit.select_algorithm(right_polar, A),) :
+                                (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
+        @testset for alg in algs
+            A = instantiate_matrix(T, sz)
+            PWᴴ, ΔPWᴴ = ad_right_polar_setup(A)
+            output_tangent = Mooncake.primal_to_tangent!!(Mooncake.zero_tangent(PWᴴ), ΔPWᴴ)
 
-        Mooncake.TestUtils.test_rule(
-            rng, right_polar, A, alg;
-            output_tangent, atol, rtol
-        )
-        Mooncake.TestUtils.test_rule(
-            rng, call_and_zero!, right_polar!, A, alg;
-            output_tangent, atol, rtol, is_primitive = false
-        )
+            Mooncake.TestUtils.test_rule(
+                rng, right_polar, A, alg;
+                output_tangent, atol, rtol, is_primitive = !(alg isa MatrixAlgebraKit.PolarViaSVD)
+            )
+            Mooncake.TestUtils.test_rule(
+                rng, call_and_zero!, right_polar!, A, alg;
+                output_tangent, atol, rtol, is_primitive = false
+            )
 
-        A = instantiate_rank_deficient_matrix(T, (m, n))
-        Mooncake.TestUtils.test_rule(
-            rng, polar_P_wrapper, right_polar, A, alg;
-            atol, rtol, is_primitive = false
-        )
-        L, R = rank_deficient_factors(T, (m, n))
-        Mooncake.TestUtils.test_rule(
-            rng, right_polar_rank_deficient_wrapper, right_polar, L, R, alg;
-            atol, rtol, is_primitive = false
-        )
-        Mooncake.TestUtils.test_rule(
-            rng, right_polar!_rank_deficient_wrapper, right_polar!, L, R, alg;
-            atol, rtol, is_primitive = false
-        )
+            A = instantiate_rank_deficient_matrix(T, (m, n))
+            Mooncake.TestUtils.test_rule(
+                rng, polar_P_wrapper, right_polar, A, alg;
+                atol, rtol, is_primitive = false
+            )
+            L, R = rank_deficient_factors(T, (m, n))
+            Mooncake.TestUtils.test_rule(
+                rng, right_polar_rank_deficient_wrapper, right_polar, L, R, alg;
+                atol, rtol, is_primitive = false
+            )
+            Mooncake.TestUtils.test_rule(
+                rng, right_polar!_rank_deficient_wrapper, right_polar!, L, R, alg;
+                atol, rtol, is_primitive = false
+            )
+        end
     end
 end
