@@ -424,6 +424,35 @@ function rank_deficient_factors(T, (m, n))
     return instantiate_matrix(T, (m, r)), instantiate_matrix(T, (r, n))
 end
 
+"""
+    svd_null_projector_wrapper(f, L, R, alg)
+
+Wrapper that calls `U, S, Vᴴ = f(L * R, alg)` for a product `L * R` of rank `r = size(L, 2)`
+and returns the orthogonal projectors onto the null spaces, built from the singular vectors
+`U₂ = U[:, r+1:end]` and `V₂ᴴ = Vᴴ[r+1:end, :]` of the zero singular values. These singular
+vectors are not unique, but the projectors are, provided that the compact SVD fixes the span of
+`U₂` (`m ≤ n`) or of `V₂` (`m ≥ n`); only those projectors are returned. Their derivatives
+probe the part of the cotangents of `U₂` and `V₂` that is determined by `U₁` and `V₁`.
+Parametrizing the input by its factors restricts FD to rank-preserving directions.
+"""
+svd_null_projector_wrapper(f, L, R, alg) = svd_null_projectors(f(L * R, alg), size(L, 2))
+
+"""
+    svd!_null_projector_wrapper(f!, L, R, alg)
+
+In-place variant of [`svd_null_projector_wrapper`](@ref).
+"""
+svd!_null_projector_wrapper(f!, L, R, alg) =
+    svd_null_projectors(call_and_zero!(f!, L * R, alg), size(L, 2))
+
+function svd_null_projectors((U, S, Vᴴ), r)
+    m, n = size(U, 1), size(Vᴴ, 2)
+    U₂ = U[:, (r + 1):end]
+    V₂ᴴ = Vᴴ[(r + 1):end, :]
+    m == n && return (U₂ * U₂', V₂ᴴ' * V₂ᴴ)
+    return m > n ? V₂ᴴ' * V₂ᴴ : U₂ * U₂'
+end
+
 function ad_left_orth_setup(A)
     VC = left_orth(A)
     ΔVC = structured_randn!.(similar.(VC))

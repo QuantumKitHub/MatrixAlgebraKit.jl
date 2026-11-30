@@ -523,6 +523,13 @@ function test_chainrules_svd(
             )
             @test isequal(ΔUSVᴴ, ΔUSVᴴ_copy)
         end
+        @testset "svd_compact rank deficient" begin
+            L, R = rank_deficient_factors(T, sz)
+            test_rrule(
+                config, svd_null_projector_wrapper, svd_compact ⊢ NoTangent(), L, R, alg ⊢ NoTangent();
+                atol = atol, rtol = rtol, rrule_f = rrule_via_ad, check_inferred = false
+            )
+        end
         @testset "svd_full" begin
             USV, ΔUSVᴴ = ad_svd_full_setup(A)
             ΔUSVᴴ_copy = deepcopy(ΔUSVᴴ)

@@ -2,6 +2,8 @@ function test_enzyme_svd(T::Type, sz; kwargs...)
     summary_str = testargs_summary(T, sz)
     return @testset "Enzyme svd $summary_str" begin
         test_enzyme_svd_compact(T, sz; kwargs...)
+        # TODO: Enzyme can't diff through complex BLAS gemm
+        T <: Real && test_enzyme_svd_compact_rank_deficient(T, sz; kwargs...)
         test_enzyme_svd_full(T, sz; kwargs...)
         test_enzyme_svd_vals(T, sz; kwargs...)
         test_enzyme_svd_trunc(T, sz; kwargs...)
@@ -26,6 +28,28 @@ function test_enzyme_svd_compact(
         test_reverse(call_and_zero!, RT, (svd_compact!, Const), (copy(A), TA), (alg, Const); atol, rtol, output_tangent = ΔUSVᴴ, fdm)
         test_forward(svd_compact, RT, (A, TA), (alg, Const); atol, rtol, fdm)
         test_forward(call_and_zero!, RT, (svd_compact!, Const), (copy(A), TA), (alg, Const); atol, rtol, fdm)
+    end
+end
+
+"""
+    test_enzyme_svd_compact_rank_deficient(T, sz; rng, atol, rtol)
+
+Test the Enzyme forward- and reverse-mode AD rule for `svd_compact` and its in-place variant
+on a rank-deficient matrix, through the gauge-invariant projectors onto its null spaces
+(see [`svd_null_projector_wrapper`](@ref)).
+"""
+function test_enzyme_svd_compact_rank_deficient(
+        T, sz;
+        rng = TestSuite.rng, atol::Real = 0, rtol::Real = precision(T),
+        fdm = enzyme_fdm(T)
+    )
+    return @testset "svd_compact rank deficient: RT $RT, TA $TA" for RT in (Duplicated,), TA in (Duplicated,)
+        L, R = rank_deficient_factors(T, sz)
+        alg = MatrixAlgebraKit.select_algorithm(svd_compact, L * R)
+        test_reverse(svd_null_projector_wrapper, RT, (svd_compact, Const), (L, TA), (R, TA), (alg, Const); atol, rtol, fdm)
+        test_reverse(svd!_null_projector_wrapper, RT, (svd_compact!, Const), (L, TA), (R, TA), (alg, Const); atol, rtol, fdm)
+        test_forward(svd_null_projector_wrapper, RT, (svd_compact, Const), (L, TA), (R, TA), (alg, Const); atol, rtol, fdm)
+        test_forward(svd!_null_projector_wrapper, RT, (svd_compact!, Const), (L, TA), (R, TA), (alg, Const); atol, rtol, fdm)
     end
 end
 
