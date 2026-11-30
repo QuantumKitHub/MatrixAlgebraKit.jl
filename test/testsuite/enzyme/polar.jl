@@ -27,14 +27,14 @@ function test_enzyme_left_polar(
         if m >= n
             # test both PolarNewton and PolarViaSVD
             algs = A isa Diagonal ? (MatrixAlgebraKit.select_algorithm(left_polar, A),) :
-                                    (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
+                (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
             @testset for alg in algs
                 A = instantiate_matrix(T, sz)
                 WP, ΔWP = ad_left_polar_setup(A)
                 test_reverse(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
                 test_reverse(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
                 A = instantiate_matrix(T, sz)
-                # TODO: Enzyme's forward rule for fwd complex BLAS gemm is wrong 
+                # TODO: Enzyme's forward rule for fwd complex BLAS gemm is wrong
                 if !(eltype(T) <: Complex && alg isa MatrixAlgebraKit.PolarViaSVD)
                     test_forward(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
                     test_forward(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
@@ -73,14 +73,14 @@ function test_enzyme_right_polar(
         if m <= n
             # test both PolarNewton and PolarViaSVD
             algs = A isa Diagonal ? (MatrixAlgebraKit.select_algorithm(right_polar, A),) :
-                                    (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
+                (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
             @testset for alg in algs
                 A = instantiate_matrix(T, sz)
                 PWᴴ, ΔPWᴴ = ad_right_polar_setup(A)
                 test_reverse(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
                 test_reverse(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
                 A = instantiate_matrix(T, sz)
-                # TODO: Enzyme's forward rule for fwd complex BLAS gemm is wrong 
+                # TODO: Enzyme's forward rule for fwd complex BLAS gemm is wrong
                 if !(eltype(T) <: Complex && alg isa MatrixAlgebraKit.PolarViaSVD)
                     test_forward(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
                     test_forward(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
