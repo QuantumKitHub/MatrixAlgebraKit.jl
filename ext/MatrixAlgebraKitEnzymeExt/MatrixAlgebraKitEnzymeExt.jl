@@ -57,8 +57,6 @@ for (f, pb) in (
         (lq_compact!, lq_pullback!),
         (eig_full!, eig_pullback!),
         (eigh_full!, eigh_pullback!),
-        (left_polar!, left_polar_pullback!),
-        (right_polar!, right_polar_pullback!),
     )
     @eval begin
         function EnzymeRules.augmented_primal(
@@ -119,9 +117,98 @@ for (f, pb) in (
     end
 end
 
+# AD should be able to work out the correct rules for SVD-based polar on its own
+for (f, pb, pf) in (
+        (:left_polar!, :left_polar_pullback!, :left_polar_pushforward!),
+        (:right_polar!, :right_polar_pullback!, :right_polar_pushforward!),
+    )
+    @eval begin
+        function EnzymeRules.augmented_primal(
+                config::EnzymeRules.RevConfigWidth{1},
+                func::Const{typeof($f)},
+                ::Type{RT},
+                A::Annotation,
+                arg::Annotation{Tuple{TA, TB}},
+                alg::Const{<:Union{MatrixAlgebraKit.DiagonalAlgorithm, MatrixAlgebraKit.PolarNewton}},
+            ) where {RT, TA, TB}
+            # A is overwritten in the primal, but not used in the pullback, so we do not need to cache it.
+            ret = func.val(A.val, arg.val, alg.val)
+            # if arg.val === ret, the annotation must be Duplicated or DuplicatedNoNeed
+            # if arg isa Const, ret may still be modified further down the call graph so we should
+            # copy it to protect ourselves
+            A_is_arg1 = !isa(A, Const) && has_equal_storage(A.val, arg.val[1])
+            A_is_arg2 = !isa(A, Const) && has_equal_storage(A.val, arg.val[2])
+            A_is_arg = A_is_arg1 || A_is_arg2
+            cache_arg = arg.val !== ret || A_is_arg || EnzymeRules.overwritten(config)[3] ? copy.(ret) : ret
+            dret = if EnzymeRules.needs_shadow(config) && ((TA == Nothing && TB == Nothing) || isa(arg, Const))
+                make_zero.(ret)
+            elseif EnzymeRules.needs_shadow(config)
+                arg.dval
+            else
+                nothing
+            end
+            primal = EnzymeRules.needs_primal(config) ? ret : nothing
+            return EnzymeRules.AugmentedReturn(primal, dret, (cache_arg, dret))
+        end
+        function EnzymeRules.reverse(
+                config::EnzymeRules.RevConfigWidth{1},
+                func::Const{typeof($f)},
+                ::Type{RT},
+                cache,
+                A::Annotation,
+                arg::Annotation{Tuple{TA, TB}},
+                alg::Const{<:Union{MatrixAlgebraKit.DiagonalAlgorithm, MatrixAlgebraKit.PolarNewton}},
+            ) where {RT, TA, TB}
+            cache_arg, darg = cache
+            # A is not used in the pullback; since we have destroyed A, we insert Aval = nothing
+            # to trigger an error in case the pushfward is modified to directly use A
+            Aval = nothing
+            A_is_arg1 = !isa(A, Const) && has_equal_storage(A.dval, arg.dval[1])
+            A_is_arg2 = !isa(A, Const) && has_equal_storage(A.dval, arg.dval[2])
+            A_is_arg = A_is_arg1 || A_is_arg2
+            argval = cache_arg
+            if !isa(A, Const)
+                ΔA = A_is_arg ? make_zero(A.dval) : A.dval
+                $pb(ΔA, Aval, argval, darg)
+                A_is_arg && (A.dval .= ΔA)
+            end
+            if !isa(arg, Const)
+                A_is_arg1 || make_zero!(arg.dval[1])
+                A_is_arg2 || make_zero!(arg.dval[2])
+            end
+            return (nothing, nothing, nothing)
+        end
+        function EnzymeRules.forward(
+                config::EnzymeRules.FwdConfigWidth{1},
+                func::Const{typeof($f)},
+                ::Type{RT},
+                A::Annotation,
+                arg::Annotation,
+                alg::Annotation{<:Union{MatrixAlgebraKit.DiagonalAlgorithm, MatrixAlgebraKit.PolarNewton}},
+            ) where {RT}
+            A_is_arg1 = !isa(A, Const) && has_equal_storage(A.val, arg.val[1])
+            A_is_arg2 = !isa(A, Const) && has_equal_storage(A.val, arg.val[2])
+            A_is_arg = A_is_arg1 || A_is_arg2
+            $f(A.val, arg.val, alg.val)
+            if !isa(A, Const) && !isa(arg, Const)
+                $pf(A.dval, A.val, arg.val, arg.dval)
+            end
+            !A_is_arg && make_zero!(A.dval)
+            if EnzymeRules.needs_primal(config) && EnzymeRules.needs_shadow(config)
+                return arg
+            elseif EnzymeRules.needs_primal(config)
+                return arg.val
+            elseif EnzymeRules.needs_shadow(config)
+                return arg.dval
+            else
+                return nothing
+            end
+        end
+    end
+end
+
+
 for (f, pf) in (
-        (:right_polar!, :right_polar_pushforward!),
-        (:left_polar!, :left_polar_pushforward!),
         (:eigh_full!, :eigh_pushforward!),
         (:eig_full!, :eig_pushforward!),
         (:qr_full!, :qr_pushforward!),
@@ -251,10 +338,7 @@ for f! in (:svd_compact!, :svd_full!)
             ) where {RT, TU, TS, TVᴴ}
             # A is overwritten in the primal, but not used in the pullback, so we do not need to cache it.
             ret = func.val(A.val, USVᴴ.val, alg.val)
-            # if USVᴴ.val == ret, the annotation must be Duplicated or DuplicatedNoNeed
-            # if USVᴴ isa Const, ret may still be modified further down the call graph so we should
-            # copy it to protect ourselves
-            cache_USVᴴ = (USVᴴ.val !== ret) || EnzymeRules.overwritten(config)[3] ? copy.(ret) : ret
+            cache_USVᴴ = copy.(ret)
             # the USVᴴ may be nothing for eltypes handled by GenericLinearAlgebra
             dret = if EnzymeRules.needs_shadow(config)
                 ((TU == TS == TVᴴ == Nothing) || isa(USVᴴ, Const)) ? make_zero(ret) : USVᴴ.dval
