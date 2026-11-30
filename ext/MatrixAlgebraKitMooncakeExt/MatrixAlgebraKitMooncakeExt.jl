@@ -49,8 +49,6 @@ for (f!, f, pb, adj) in (
         (:lq_compact!, :lq_compact, :lq_pullback!, :lq_adjoint),
         (:eig_full!, :eig_full, :eig_pullback!, :eig_adjoint),
         (:eigh_full!, :eigh_full, :eigh_pullback!, :eigh_adjoint),
-        (:left_polar!, :left_polar, :left_polar_pullback!, :left_polar_adjoint),
-        (:right_polar!, :right_polar, :right_polar_pullback!, :right_polar_adjoint),
     )
     @eval begin
         @is_primitive Mooncake.DefaultCtx Mooncake.ReverseMode Tuple{typeof($f!), Any, Tuple{<:Any, <:Any}, MatrixAlgebraKit.AbstractAlgorithm}
@@ -111,9 +109,96 @@ for (f!, f, pb, adj) in (
     end
 end
 
+# let Mooncake make its own rules for the PolarViaSVD case
+const PolarAlgs = Union{MatrixAlgebraKit.PolarNewton, MatrixAlgebraKit.DiagonalAlgorithm}
+for (f!, f, pb, pf, adj) in (
+        (:left_polar!, :left_polar, :left_polar_pullback!, :left_polar_pushforward!, :left_polar_adjoint),
+        (:right_polar!, :right_polar, :right_polar_pullback!, :right_polar_pushforward!, :right_polar_adjoint),
+       )
+    @eval begin
+        @is_primitive Mooncake.DefaultCtx Mooncake.ReverseMode Tuple{typeof($f!), Any, Tuple{<:Any, <:Any}, PolarAlgs}
+        function Mooncake.rrule!!(::CoDual{typeof($f!)}, A_dA::CoDual, args_dargs::CoDual, alg_dalg::CoDual{<:PolarAlgs})
+            A, dA = arrayify(A_dA)
+            args = Mooncake.primal(args_dargs)
+            dargs = Mooncake.tangent(args_dargs)
+            arg1, darg1 = arrayify(args[1], dargs[1])
+            arg2, darg2 = arrayify(args[2], dargs[2])
+            Ac = copy(A)
+            arg1c = copy(arg1)
+            arg2c = copy(arg2)
+            $f!(A, args, Mooncake.primal(alg_dalg))
+            function $adj(::NoRData)
+                # DON'T copy Ac to A if A === one
+                # of the output args -- this can
+                # mess up the pullback because
+                # generally the args are used there
+                if !(has_equal_storage(A, arg1) || has_equal_storage(A, arg2))
+                    copy!(A, Ac)
+                    $pb(dA, A, (arg1, arg2), (darg1, darg2))
+                else
+                    ΔA = zero(A)
+                    $pb(ΔA, Ac, (arg1, arg2), (darg1, darg2))
+                    dA .= ΔA
+                end
+                if has_equal_storage(A, arg1)
+                    zero!(darg2)
+                elseif has_equal_storage(A, arg2)
+                    zero!(darg1)
+                else
+                    zero!(darg1)
+                    zero!(darg2)
+                end
+                copy!(arg2, arg2c)
+                copy!(arg1, arg1c)
+                return ntuple(Returns(NoRData()), 4)
+            end
+            return args_dargs, $adj
+        end
+        @is_primitive Mooncake.DefaultCtx Mooncake.ReverseMode Tuple{typeof($f), Any, PolarAlgs}
+        function Mooncake.rrule!!(::CoDual{typeof($f)}, A_dA::CoDual, alg_dalg::CoDual{<:PolarAlgs})
+            A, dA = arrayify(A_dA)
+            output = $f(A, Mooncake.primal(alg_dalg))
+            output_codual = Mooncake.zero_fcodual(output)
+            function $adj(::NoRData)
+                arg1, arg2 = Mooncake.primal(output_codual)
+                darg1_, darg2_ = Mooncake.tangent(output_codual)
+                arg1, darg1 = arrayify(arg1, darg1_)
+                arg2, darg2 = arrayify(arg2, darg2_)
+                $pb(dA, A, (arg1, arg2), (darg1, darg2))
+                zero!(darg1)
+                zero!(darg2)
+                return NoRData(), NoRData(), NoRData()
+            end
+            return output_codual, $adj
+        end
+        @is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof($f!), Any, Tuple{<:Any, <:Any}, PolarAlgs}
+        function Mooncake.frule!!(::Dual{typeof($f!)}, A_dA::Dual, args_dargs::Dual, alg_dalg::Dual{<:PolarAlgs})
+            A, dA = arrayify(A_dA)
+            args = Mooncake.primal(args_dargs)
+            dargs = Mooncake.tangent(args_dargs)
+            arg1, darg1 = arrayify(args[1], dargs[1])
+            arg2, darg2 = arrayify(args[2], dargs[2])
+            $f!(A, args, Mooncake.primal(alg_dalg))
+            # A is not used in the pushforward; since we have destroyed A, we insert A = nothing
+            # to trigger an error in case the pushfward is modified to directly use A
+            $pf(dA, nothing, (arg1, arg2), (darg1, darg2))
+            return args_dargs
+        end
+        @is_primitive Mooncake.DefaultCtx Mooncake.ForwardMode Tuple{typeof($f), Any, PolarAlgs}
+        function Mooncake.frule!!(::Dual{typeof($f)}, A_dA::Dual, alg_dalg::Dual{<:PolarAlgs})
+            A, dA = arrayify(A_dA)
+            output = $f(A, Mooncake.primal(alg_dalg))
+            doutput = Mooncake.zero_tangent(output)
+            output_dual = Dual(output, doutput)
+            arg1, darg1 = arrayify(output[1], doutput[1])
+            arg2, darg2 = arrayify(output[2], doutput[2])
+            $pf(dA, A, (arg1, arg2), (darg1, darg2))
+            return output_dual
+        end
+    end
+end
+
 for (f!, f, pf) in (
-        (:left_polar!, :left_polar, :left_polar_pushforward!),
-        (:right_polar!, :right_polar, :right_polar_pushforward!),
         (:qr_full!, :qr_full, :qr_pushforward!),
         (:qr_compact!, :qr_compact, :qr_pushforward!),
         (:lq_full!, :lq_full, :lq_pushforward!),
