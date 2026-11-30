@@ -121,12 +121,12 @@ end
 # matrices it can't yet.
 const PolarAlgs = Union{MatrixAlgebraKit.DiagonalAlgorithm, MatrixAlgebraKit.PolarNewton}
 for (f, pb, pf) in (
-        (:left_polar!, :left_polar_pullback!, :left_polar_pushforward!),
-        (:right_polar!, :right_polar_pullback!, :right_polar_pushforward!),
-    ), (AT, AlgT) in (
-        (:Annotation, :PolarAlgs),
-        (:(Annotation{<:AbstractMatrix{<:Complex}}), :(MatrixAlgebraKit.PolarViaSVD)),
-    )
+            (:left_polar!, :left_polar_pullback!, :left_polar_pushforward!),
+            (:right_polar!, :right_polar_pullback!, :right_polar_pushforward!),
+        ), (AT, AlgT) in (
+            (:Annotation, :PolarAlgs),
+            (:(Annotation{<:AbstractMatrix{<:Complex}}), :(MatrixAlgebraKit.PolarViaSVD)),
+        )
     @eval begin
         function EnzymeRules.augmented_primal(
                 config::EnzymeRules.RevConfigWidth{1},
