@@ -34,11 +34,8 @@ function test_enzyme_left_polar(
                 test_reverse(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
                 test_reverse(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
                 A = instantiate_matrix(T, sz)
-                # TODO: Enzyme's forward rule for fwd complex BLAS gemm is wrong
-                if !(eltype(T) <: Complex && alg isa MatrixAlgebraKit.PolarViaSVD)
-                    test_forward(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
-                    test_forward(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
-                end
+                test_forward(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
+                test_forward(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
 
                 A = instantiate_rank_deficient_matrix(T, sz)
                 test_reverse(polar_P_wrapper, RT, (left_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)
@@ -80,11 +77,8 @@ function test_enzyme_right_polar(
                 test_reverse(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
                 test_reverse(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
                 A = instantiate_matrix(T, sz)
-                # TODO: Enzyme's forward rule for fwd complex BLAS gemm is wrong
-                if !(eltype(T) <: Complex && alg isa MatrixAlgebraKit.PolarViaSVD)
-                    test_forward(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
-                    test_forward(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
-                end
+                test_forward(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
+                test_forward(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
 
                 A = instantiate_rank_deficient_matrix(T, sz)
                 test_reverse(polar_P_wrapper, RT, (right_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)

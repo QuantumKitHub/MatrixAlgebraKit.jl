@@ -117,19 +117,24 @@ for (f, pb) in (
     end
 end
 
-# AD should be able to work out the correct rules for SVD-based polar on its own
+# For real matrices, Enzyme differentiates SVD-based polar through the SVD rules. For complex
+# matrices it can't yet.
+const PolarAlgs = Union{MatrixAlgebraKit.DiagonalAlgorithm, MatrixAlgebraKit.PolarNewton}
 for (f, pb, pf) in (
         (:left_polar!, :left_polar_pullback!, :left_polar_pushforward!),
         (:right_polar!, :right_polar_pullback!, :right_polar_pushforward!),
+    ), (AT, AlgT) in (
+        (:Annotation, :PolarAlgs),
+        (:(Annotation{<:AbstractMatrix{<:Complex}}), :(MatrixAlgebraKit.PolarViaSVD)),
     )
     @eval begin
         function EnzymeRules.augmented_primal(
                 config::EnzymeRules.RevConfigWidth{1},
                 func::Const{typeof($f)},
                 ::Type{RT},
-                A::Annotation,
+                A::$AT,
                 arg::Annotation{Tuple{TA, TB}},
-                alg::Const{<:Union{MatrixAlgebraKit.DiagonalAlgorithm, MatrixAlgebraKit.PolarNewton}},
+                alg::Const{<:$AlgT},
             ) where {RT, TA, TB}
             # A is overwritten in the primal, but not used in the pullback, so we do not need to cache it.
             ret = func.val(A.val, arg.val, alg.val)
@@ -155,9 +160,9 @@ for (f, pb, pf) in (
                 func::Const{typeof($f)},
                 ::Type{RT},
                 cache,
-                A::Annotation,
+                A::$AT,
                 arg::Annotation{Tuple{TA, TB}},
-                alg::Const{<:Union{MatrixAlgebraKit.DiagonalAlgorithm, MatrixAlgebraKit.PolarNewton}},
+                alg::Const{<:$AlgT},
             ) where {RT, TA, TB}
             cache_arg, darg = cache
             # A is not used in the pullback; since we have destroyed A, we insert Aval = nothing
@@ -182,9 +187,9 @@ for (f, pb, pf) in (
                 config::EnzymeRules.FwdConfigWidth{1},
                 func::Const{typeof($f)},
                 ::Type{RT},
-                A::Annotation,
+                A::$AT,
                 arg::Annotation,
-                alg::Annotation{<:Union{MatrixAlgebraKit.DiagonalAlgorithm, MatrixAlgebraKit.PolarNewton}},
+                alg::Annotation{<:$AlgT},
             ) where {RT}
             A_is_arg1 = !isa(A, Const) && has_equal_storage(A.val, arg.val[1])
             A_is_arg2 = !isa(A, Const) && has_equal_storage(A.val, arg.val[2])
