@@ -62,8 +62,8 @@ function left_polar!(A::AbstractMatrix, WP, alg::PolarViaSVD)
     W, P = WP
     W = mul!(W, U, Vᴴ)
     if !isempty(P)
-        S .= sqrt.(S)
-        SsqrtVᴴ = lmul!(S, Vᴴ)
+        Ssqrt = sqrt.(diagview(S))
+        SsqrtVᴴ = Vᴴ .= Ssqrt .* Vᴴ
         P = _mul_herm!(P, SsqrtVᴴ')
     end
     return (W, P)
@@ -74,8 +74,8 @@ function right_polar!(A::AbstractMatrix, PWᴴ, alg::PolarViaSVD)
     P, Wᴴ = PWᴴ
     Wᴴ = mul!(Wᴴ, U, Vᴴ)
     if !isempty(P)
-        S .= sqrt.(S)
-        USsqrt = rmul!(U, S)
+        Ssqrt = reshape(sqrt.(diagview(S)), 1, :)
+        USsqrt = U .= U .* Ssqrt
         P = _mul_herm!(P, USsqrt)
     end
     return (P, Wᴴ)
