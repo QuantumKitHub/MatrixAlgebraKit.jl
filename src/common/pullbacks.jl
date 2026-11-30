@@ -16,7 +16,7 @@ iszerotangent(::Nothing) = true
 function _sylvester_psd(U, d, C, tol)
     Y = U' * C * U
     dd = d .+ transpose(d)
-    Δ = maximum(abs, (abs.(dd) .< tol) .* Y; init = zero(real(eltype(Y))))
+    Δ = maximum(abs, (abs.(dd ./ 2) .< tol) .* Y; init = zero(real(eltype(Y))))
     Y .*= inv_safe.(dd, tol)
     return U * Y * U', Δ
 end
