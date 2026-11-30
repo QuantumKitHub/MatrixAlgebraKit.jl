@@ -26,7 +26,7 @@ function test_mooncake_left_polar(
         m, n = size(A)
         @assert m >= n
         algs = A isa Diagonal ? (MatrixAlgebraKit.select_algorithm(left_polar, A),) :
-                                (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
+            (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
         @testset for alg in algs
             A = instantiate_matrix(T, sz)
             WP, ΔWP = ad_left_polar_setup(A)
@@ -74,7 +74,7 @@ function test_mooncake_right_polar(
         m, n = size(A)
         @assert m <= n
         algs = A isa Diagonal ? (MatrixAlgebraKit.select_algorithm(right_polar, A),) :
-                                (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
+            (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
         @testset for alg in algs
             A = instantiate_matrix(T, sz)
             PWᴴ, ΔPWᴴ = ad_right_polar_setup(A)

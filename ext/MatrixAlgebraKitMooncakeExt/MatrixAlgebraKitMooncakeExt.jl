@@ -114,7 +114,7 @@ const PolarAlgs = Union{MatrixAlgebraKit.PolarNewton, MatrixAlgebraKit.DiagonalA
 for (f!, f, pb, pf, adj) in (
         (:left_polar!, :left_polar, :left_polar_pullback!, :left_polar_pushforward!, :left_polar_adjoint),
         (:right_polar!, :right_polar, :right_polar_pullback!, :right_polar_pushforward!, :right_polar_adjoint),
-       )
+    )
     @eval begin
         @is_primitive Mooncake.DefaultCtx Mooncake.ReverseMode Tuple{typeof($f!), Any, Tuple{<:Any, <:Any}, PolarAlgs}
         function Mooncake.rrule!!(::CoDual{typeof($f!)}, A_dA::CoDual, args_dargs::CoDual, alg_dalg::CoDual{<:PolarAlgs})
