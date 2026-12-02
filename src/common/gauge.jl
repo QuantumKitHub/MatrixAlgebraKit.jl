@@ -14,10 +14,10 @@ _argmaxabs(x) = reduce(_largest, x; init = zero(eltype(x)))
 _largest(x::Real, y::Real) = abs(x) < abs(y) ? y : x
 _largest(x::Complex, y::Complex) = abs2(x) < abs2(y) ? y : x
 
-default_gauge_rtol(V) = sqrt(eps(real(float(eltype(V)))))
+default_gauge_rtol(V) = eps(real(float(eltype(V))))^(3 // 4)
 
 """
-    gauge_index(V; dims = 1, rtol = sqrt(eps(real(eltype(V)))))
+    gauge_index(V; dims = 1, rtol = eps(real(eltype(V)))^(3 // 4))
 
 Indices of the entries of `V` used to fix the gauge along dimension `dims`: for every slice, the
 first entry whose magnitude is at least `(1 - rtol)` times the largest magnitude in that slice.
