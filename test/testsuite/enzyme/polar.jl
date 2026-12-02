@@ -37,6 +37,8 @@ function test_enzyme_left_polar(
                 test_forward(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
                 test_forward(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
 
+                # PolarNewton requires a nonsingular input in the square case
+                alg isa MatrixAlgebraKit.PolarNewton && m == n && continue
                 A = instantiate_rank_deficient_matrix(T, sz)
                 test_reverse(polar_P_wrapper, RT, (left_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)
                 test_forward(polar_P_wrapper, RT, (left_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)
@@ -80,6 +82,8 @@ function test_enzyme_right_polar(
                 test_forward(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
                 test_forward(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
 
+                # PolarNewton requires a nonsingular input in the square case
+                alg isa MatrixAlgebraKit.PolarNewton && m == n && continue
                 A = instantiate_rank_deficient_matrix(T, sz)
                 test_reverse(polar_P_wrapper, RT, (right_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)
                 test_forward(polar_P_wrapper, RT, (right_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)

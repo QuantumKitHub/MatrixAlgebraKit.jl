@@ -41,6 +41,8 @@ function test_mooncake_left_polar(
                 output_tangent, atol, rtol, is_primitive = false
             )
 
+            # PolarNewton requires a nonsingular input in the square case
+            alg isa MatrixAlgebraKit.PolarNewton && m == n && continue
             A = instantiate_rank_deficient_matrix(T, (m, n))
             Mooncake.TestUtils.test_rule(
                 rng, polar_P_wrapper, left_polar, A, alg;
@@ -89,6 +91,8 @@ function test_mooncake_right_polar(
                 output_tangent, atol, rtol, is_primitive = false
             )
 
+            # PolarNewton requires a nonsingular input in the square case
+            alg isa MatrixAlgebraKit.PolarNewton && m == n && continue
             A = instantiate_rank_deficient_matrix(T, (m, n))
             Mooncake.TestUtils.test_rule(
                 rng, polar_P_wrapper, right_polar, A, alg;
