@@ -50,31 +50,31 @@ function check_and_prepare_svd_cotangents(
                 U₂ = U[:, indU[J₂]]
                 ΔU₂ = ΔU[:, J₂]
                 U₁ᴴΔU₂ = U₁' * ΔU₂
-                mul!(ΔU₀, U₂, U₁ᴴΔU₂', -1, 1)
+                mul!(ΔU₁, U₂, U₁ᴴΔU₂', -1, 1)
                 mul!(ΔU₂, U₁, U₁ᴴΔU₂, -1, 1)
                 ΔgaugeU = max(ΔgaugeU, _null_gauge_dependence(U₂, ΔU₂))
             else
                 ΔgaugeU = max(ΔgaugeU, maximum(abs, view(ΔU, :, J₂); init = zero(ΔgaugeU)))
             end
         elseif full_rank && indU == 1:m
-            ΔU₀ = ΔU[:, ind₀]
+            ΔU₁ = ΔU[:, ind₀]
             J₃ = (r + 1):m
             U₃ = view(U, :, J₃)
             ΔU₃ = ΔU[:, J₃]
             U₁ᴴΔU₃ = U₁' * ΔU₃ # gauge-invariant part
-            mul!(ΔU₀, U₃, U₁ᴴΔU₃', -1, 1)
+            mul!(ΔU₁, U₃, U₁ᴴΔU₃', -1, 1)
             mul!(ΔU₃, U₁, U₁ᴴΔU₃, -1, 1)
             ΔgaugeU = max(ΔgaugeU, _null_gauge_dependence(U₃, ΔU₃))
         else
             throw(ArgumentError(lazy"Unexpected selection of U columns: indU = $indU, expected indS = $indS or 1:$m"))
         end
-        UᴴΔU₁₀ = U₁' * ΔU₀
-        ΔU₊ = mul!(ΔU₀, U₁, UᴴΔU₁₀, -1, 1)
-        aUᴴΔU₁₀ = antihermitian_columns!(UᴴΔU₁₀, ind₀)
+        UᴴΔU₁₁ = U₁' * ΔU₁
+        ΔU₊ = mul!(ΔU₁, U₁, UᴴΔU₁₁, -1, 1)
+        aUᴴΔU₁₁ = antihermitian_columns!(UᴴΔU₁₁, ind₀)
         Δgauge = max(Δgauge, ΔgaugeU)
     else
         ΔU₊ = nothing
-        aUᴴΔU₁₀ = zero!(similar(U₁, (r, length(ind₀))))
+        aUᴴΔU₁₁ = zero!(similar(U₁, (r, length(ind₀))))
     end
     if !iszerotangent(ΔVᴴ)
         ΔgaugeV = zero(eltype(S))
@@ -115,10 +115,10 @@ function check_and_prepare_svd_cotangents(
     end
 
     S₀ = S[ind₀] # view fails broadcasting below on GPU
-    hUᴴΔAV₁₀ = (aUᴴΔU₁₀ .+ aVᴴΔV₁₀) .* inv_safe.(transpose(S₀) .- S₁, degeneracy_atol) # hermitian part of UᴴΔAV, restricted to rows 1:r and columns ind₀
-    aUᴴΔAV₁₀ = (aUᴴΔU₁₀ .- aVᴴΔV₁₀) .* inv_safe.(transpose(S₀) .+ S₁, degeneracy_atol) # antihermitian part of UᴴΔAV, restricted to rows 1:r and columns ind₀
+    hUᴴΔAV₁₀ = (aUᴴΔU₁₁ .+ aVᴴΔV₁₀) .* inv_safe.(transpose(S₀) .- S₁, degeneracy_atol) # hermitian part of UᴴΔAV, restricted to rows 1:r and columns ind₀
+    aUᴴΔAV₁₀ = (aUᴴΔU₁₁ .- aVᴴΔV₁₀) .* inv_safe.(transpose(S₀) .+ S₁, degeneracy_atol) # antihermitian part of UᴴΔAV, restricted to rows 1:r and columns ind₀
 
-    gaugepart = (abs.(transpose(S₀) .- S₁) .< degeneracy_atol) .* (aUᴴΔU₁₀ .+ aVᴴΔV₁₀)
+    gaugepart = (abs.(transpose(S₀) .- S₁) .< degeneracy_atol) .* (aUᴴΔU₁₁ .+ aVᴴΔV₁₀)
     Δgauge = max(Δgauge, maximum(abs, gaugepart; init = zero(Δgauge)))
 
     if !iszerotangent(ΔSmat)
