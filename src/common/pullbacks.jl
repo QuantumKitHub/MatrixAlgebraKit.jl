@@ -20,7 +20,7 @@ function _sylvester_psd(U, d, C, tol)
     Δ = maximum(abs, (abs.(dd ./ 2) .< tol) .* Y; init = zero(real(eltype(Y))))
     Y .*= inv_safe.(dd, tol)
     UY = mul!(CU, U, Y)
-    UYUd = mul!(Y, Y, U')
+    UYUd = mul!(Y, UY, U')
     return UYUd, Δ
 end
 
