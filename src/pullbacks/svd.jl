@@ -7,9 +7,9 @@ svd_rank(S; rank_atol = default_pullback_rank_atol(S)) = searchsortedlast(S, ran
 # (rotations of the span of `X` into other directions) are gauge dependent.
 function _null_gauge_dependence(X, ΔX)
     XᴴΔX = X' * ΔX
-    ΔX⊥ = ΔX - X * XᴴΔX
+    ΔX⊥ = mul!(copy(ΔX), X, XᴴΔX, -1, 1)
     init = zero(real(eltype(XᴴΔX)))
-    return max(maximum(abs, project_antihermitian(XᴴΔX); init), maximum(abs, ΔX⊥; init))
+    return max(maximum(abs, project_antihermitian!(XᴴΔX); init), maximum(abs, ΔX⊥; init))
 end
 
 function check_and_prepare_svd_cotangents(
@@ -42,7 +42,7 @@ function check_and_prepare_svd_cotangents(
         m == size(ΔU, 1) || throw(DimensionMismatch(lazy"first dimension of ΔU ($(size(ΔU, 1))) does not match first dimension of U ($m)"))
         length(indU) == size(ΔU, 2) || throw(DimensionMismatch(lazy"length of selected U columns ($(length(indU))) does not match second dimension of ΔU ($(size(ΔU, 2)))"))
         if indU == indS
-            ΔU₀ = ΔU[:, J₁]
+            ΔU₁ = ΔU[:, J₁]
             if !isempty(J₂) && is_leading_index(ind₀, r)
                 # The singular vectors U₂ of the (numerically) zero singular values are not uniquely
                 # determined, but their overlap with U₁ *is*: U₁' * U̇₂ = -U̇₁' * U₂.

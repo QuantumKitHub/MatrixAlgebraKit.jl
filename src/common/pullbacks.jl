@@ -14,11 +14,14 @@ iszerotangent(::Nothing) = true
 # Solve the Sylvester equation `P * X + X * P = C` for a Hermitian positive semidefinite `P`
 # with eigendecomposition `P = U * Diagonal(d) * U'`.
 function _sylvester_psd(U, d, C, tol)
-    Y = U' * C * U
+    CU = C * U
+    Y = U' * CU
     dd = d .+ transpose(d)
     Δ = maximum(abs, (abs.(dd ./ 2) .< tol) .* Y; init = zero(real(eltype(Y))))
     Y .*= inv_safe.(dd, tol)
-    return U * Y * U', Δ
+    UY = mul!(CU, U, Y)
+    UYUd = mul!(Y, Y, U')
+    return UYUd, Δ
 end
 
 # Remove from `X` its block within the null space of the Hermitian positive semidefinite
@@ -26,9 +29,10 @@ end
 function _remove_null_block!(X, U, d, tol)
     isnull = abs.(d) .< tol
     any(isnull) || return X
-    Y = U' * X * U
+    XU = X * U
+    Y = U' * XU
     Y .*= isnull .& transpose(isnull)
-    return mul!(X, U, Y * U', -1, 1)
+    return mul!(X, U, mul!(XU, Y, U'), -1, 1)
 end
 
 """

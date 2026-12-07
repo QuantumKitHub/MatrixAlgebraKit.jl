@@ -74,7 +74,7 @@ function right_polar!(A::AbstractMatrix, PWᴴ, alg::PolarViaSVD)
     P, Wᴴ = PWᴴ
     Wᴴ = mul!(Wᴴ, U, Vᴴ)
     if !isempty(P)
-        Ssqrt = reshape(sqrt.(diagview(S)), 1, :)
+        Ssqrt = transpose(sqrt.(diagview(S)))
         USsqrt = U .= U .* Ssqrt
         P = _mul_herm!(P, USsqrt)
     end
