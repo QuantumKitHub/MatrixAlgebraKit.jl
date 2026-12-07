@@ -35,7 +35,7 @@ function left_polar_pullback!(
     C, Δgauge = _sylvester_psd(U, d, M - M', rank_atol)
     !iszerotangent(ΔP) && (C .+= ΔP)
     ΔA = mul!(ΔA, W, C, 1, 1)
-    if !iszerotangent(ΔW)
+    if !iszerotangent(ΔW) && size(ΔW, 1) > size(ΔW, 2)
         # (1 - W * W') * ΔW * pinv(P)
         ΔWU = ΔW * U
         WᴴΔWU = W' * ΔWU
@@ -86,7 +86,7 @@ function right_polar_pullback!(
     C, Δgauge = _sylvester_psd(U, d, M - M', rank_atol)
     !iszerotangent(ΔP) && (C .+= ΔP)
     ΔA = mul!(ΔA, C, Wᴴ, 1, 1)
-    if !iszerotangent(ΔWᴴ)
+    if !iszerotangent(ΔWᴴ) && size(ΔWᴴ, 2) > size(ΔWᴴ, 1)
         # pinv(P) * ΔWᴴ * (1 - Wᴴ' * Wᴴ)
         UᴴΔWᴴ = U' * ΔWᴴ
         UᴴΔWᴴW = UᴴΔWᴴ * Wᴴ'
