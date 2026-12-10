@@ -8,16 +8,16 @@ function left_polar_pushforward!(
     mul!(ΔP, adjoint(W), ΔA, +1, 0)
     K̇, = _sylvester_psd(U, d, ΔP - adjoint(ΔP), rank_atol)
     # ΔA * pinv(P)
-    nonsquare = size(W, 1) > size(W, 2)
-    if nonsquare
+    if size(W, 1) > size(W, 2)
         ΔAU = ΔA * U
         ΔAU .*= transpose(inv_safe.(d, rank_atol))
-        mul!(ΔW, ΔAU, adjoint(U), +1, 0)
+        ΔW = mul!(ΔW, ΔAU, adjoint(U))
         WᴴdAiP = W' * ΔW
-        mul!(ΔW, W, WᴴdAiP, -1, +1)
+        ΔW = mul!(ΔW, W, WᴴdAiP, -1, +1)
+        ΔW = mul!(ΔW, W, K̇, +1, +1)
+    else
+        ΔW = mul!(ΔW, W, K̇)
     end
-    # in the square case ΔW has not been written yet, so overwrite rather than accumulate
-    ΔW = mul!(ΔW, W, K̇, +1, nonsquare)
     ΔP = mul!(ΔP, K̇, P, -1, +1)
     ΔP = _remove_null_block!(ΔP, U, d, rank_atol)
     return (ΔW, ΔP)
@@ -33,16 +33,16 @@ function right_polar_pushforward!(
     mul!(ΔP, ΔA, adjoint(Wᴴ), +1, 0)
     K̇, = _sylvester_psd(U, d, ΔP - adjoint(ΔP), rank_atol)
     # pinv(P) * ΔA
-    nonsquare = size(Wᴴ, 2) > size(Wᴴ, 1)
-    if nonsquare
+    if size(Wᴴ, 2) > size(Wᴴ, 1)
         UᴴΔA = U' * ΔA
         UᴴΔA .*= inv_safe.(d, rank_atol)
-        mul!(ΔWᴴ, U, UᴴΔA, +1, 0)
+        mul!(ΔWᴴ, U, UᴴΔA)
         iPdAW = ΔWᴴ * Wᴴ'
-        mul!(ΔWᴴ, iPdAW, Wᴴ, -1, +1)
+        ΔWᴴ = mul!(ΔWᴴ, iPdAW, Wᴴ, -1, +1)
+        ΔWᴴ = mul!(ΔWᴴ, K̇, Wᴴ, +1, +1)
+    else
+        ΔWᴴ = mul!(ΔWᴴ, K̇, Wᴴ)
     end
-    # in the square case ΔWᴴ has not been written yet, so overwrite rather than accumulate
-    ΔWᴴ = mul!(ΔWᴴ, K̇, Wᴴ, +1, nonsquare)
     ΔP = mul!(ΔP, P, K̇, -1, +1)
     ΔP = _remove_null_block!(ΔP, U, d, rank_atol)
     return (ΔWᴴ, ΔP)
