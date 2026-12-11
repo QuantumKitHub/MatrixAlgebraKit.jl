@@ -25,13 +25,33 @@ function test_enzyme_left_polar(
         A = instantiate_matrix(T, sz)
         m, n = size(A)
         if m >= n
-            alg = MatrixAlgebraKit.select_algorithm(left_polar, A)
-            WP, ΔWP = ad_left_polar_setup(A)
-            test_reverse(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
-            test_reverse(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
-            A = instantiate_matrix(T, sz)
-            test_forward(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
-            test_forward(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
+            # test both PolarNewton and PolarViaSVD
+            algs = A isa Diagonal ? (MatrixAlgebraKit.select_algorithm(left_polar, A),) :
+                (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
+            @testset for alg in algs
+                A = instantiate_matrix(T, sz)
+                WP, ΔWP = ad_left_polar_setup(A)
+                test_reverse(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
+                test_reverse(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
+                A = instantiate_matrix(T, sz)
+                test_forward(left_polar, RT, (A, TA), (alg, Const); atol, rtol)
+                test_forward(call_and_zero!, RT, (left_polar!, Const), (A, TA), (alg, Const); atol, rtol)
+
+                # PolarNewton requires a nonsingular input in the square case
+                alg isa MatrixAlgebraKit.PolarNewton && m == n && continue
+                A = instantiate_rank_deficient_matrix(T, sz)
+                test_reverse(polar_P_wrapper, RT, (left_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)
+                test_forward(polar_P_wrapper, RT, (left_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)
+                # TODO: Enzyme can't diff through complex BLAS gemm
+                if eltype(T) <: Real
+                    L, R = rank_deficient_factors(T, sz)
+                    for wrapper in (left_polar_rank_deficient_wrapper, left_polar!_rank_deficient_wrapper)
+                        f = wrapper === left_polar_rank_deficient_wrapper ? left_polar : left_polar!
+                        test_reverse(wrapper, RT, (f, Const), (L, TA), (R, TA), (alg, Const); atol, rtol)
+                        test_forward(wrapper, RT, (f, Const), (L, TA), (R, TA), (alg, Const); atol, rtol)
+                    end
+                end
+            end
         end
     end
 end
@@ -50,13 +70,33 @@ function test_enzyme_right_polar(
         A = instantiate_matrix(T, sz)
         m, n = size(A)
         if m <= n
-            alg = MatrixAlgebraKit.select_algorithm(right_polar, A)
-            PWᴴ, ΔPWᴴ = ad_right_polar_setup(A)
-            test_reverse(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
-            test_reverse(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
-            A = instantiate_matrix(T, sz)
-            test_forward(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
-            test_forward(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
+            # test both PolarNewton and PolarViaSVD
+            algs = A isa Diagonal ? (MatrixAlgebraKit.select_algorithm(right_polar, A),) :
+                (MatrixAlgebraKit.PolarNewton(), MatrixAlgebraKit.PolarViaSVD(MatrixAlgebraKit.default_algorithm(svd_compact!, typeof(A))))
+            @testset for alg in algs
+                A = instantiate_matrix(T, sz)
+                PWᴴ, ΔPWᴴ = ad_right_polar_setup(A)
+                test_reverse(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
+                test_reverse(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
+                A = instantiate_matrix(T, sz)
+                test_forward(right_polar, RT, (A, TA), (alg, Const); atol, rtol)
+                test_forward(call_and_zero!, RT, (right_polar!, Const), (A, TA), (alg, Const); atol, rtol)
+
+                # PolarNewton requires a nonsingular input in the square case
+                alg isa MatrixAlgebraKit.PolarNewton && m == n && continue
+                A = instantiate_rank_deficient_matrix(T, sz)
+                test_reverse(polar_P_wrapper, RT, (right_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)
+                test_forward(polar_P_wrapper, RT, (right_polar, Const), (A, TA), (alg, Const); atol, rtol, fdm = rank_deficient_fdm)
+                # TODO: Enzyme can't diff through complex BLAS gemm
+                if eltype(T) <: Real
+                    L, R = rank_deficient_factors(T, sz)
+                    for wrapper in (right_polar_rank_deficient_wrapper, right_polar!_rank_deficient_wrapper)
+                        f = wrapper === right_polar_rank_deficient_wrapper ? right_polar : right_polar!
+                        test_reverse(wrapper, RT, (f, Const), (L, TA), (R, TA), (alg, Const); atol, rtol)
+                        test_forward(wrapper, RT, (f, Const), (L, TA), (R, TA), (alg, Const); atol, rtol)
+                    end
+                end
+            end
         end
     end
 end

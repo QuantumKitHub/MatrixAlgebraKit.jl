@@ -523,6 +523,13 @@ function test_chainrules_svd(
             )
             @test isequal(ΔUSVᴴ, ΔUSVᴴ_copy)
         end
+        @testset "svd_compact rank deficient" begin
+            L, R = rank_deficient_factors(T, sz)
+            test_rrule(
+                config, svd_null_projector_wrapper, svd_compact ⊢ NoTangent(), L, R, alg ⊢ NoTangent();
+                atol = atol, rtol = rtol, rrule_f = rrule_via_ad, check_inferred = false
+            )
+        end
         @testset "svd_full" begin
             USV, ΔUSVᴴ = ad_svd_full_setup(A)
             ΔUSVᴴ_copy = deepcopy(ΔUSVᴴ)
@@ -691,6 +698,17 @@ function test_chainrules_polar(
                     atol = atol, rtol = rtol, rrule_f = rrule_via_ad, check_inferred = false
                 )
                 @test isequal(ΔWP, ΔWP_copy)
+
+                Ar = instantiate_rank_deficient_matrix(T, sz)
+                test_rrule(
+                    config, polar_P_wrapper, left_polar ⊢ NoTangent(), Ar, alg ⊢ NoTangent();
+                    atol = atol, rtol = rtol, rrule_f = rrule_via_ad, check_inferred = false
+                )
+                L, R = rank_deficient_factors(T, sz)
+                test_rrule(
+                    config, left_polar_rank_deficient_wrapper, left_polar ⊢ NoTangent(), L, R, alg ⊢ NoTangent();
+                    atol = atol, rtol = rtol, rrule_f = rrule_via_ad, check_inferred = false
+                )
             end
         end
         @testset "right_polar" begin
@@ -708,6 +726,17 @@ function test_chainrules_polar(
                     atol = atol, rtol = rtol, rrule_f = rrule_via_ad, check_inferred = false
                 )
                 @test isequal(ΔPWᴴ, ΔPWᴴ_copy)
+
+                Ar = instantiate_rank_deficient_matrix(T, sz)
+                test_rrule(
+                    config, polar_P_wrapper, right_polar ⊢ NoTangent(), Ar, alg ⊢ NoTangent();
+                    atol = atol, rtol = rtol, rrule_f = rrule_via_ad, check_inferred = false
+                )
+                L, R = rank_deficient_factors(T, sz)
+                test_rrule(
+                    config, right_polar_rank_deficient_wrapper, right_polar ⊢ NoTangent(), L, R, alg ⊢ NoTangent();
+                    atol = atol, rtol = rtol, rrule_f = rrule_via_ad, check_inferred = false
+                )
             end
         end
     end

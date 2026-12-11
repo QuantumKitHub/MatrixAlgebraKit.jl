@@ -1,5 +1,17 @@
 svd_rank(S; rank_atol = default_pullback_rank_atol(S)) = searchsortedlast(S, rank_atol; rev = true)
 
+# Size of the gauge-dependent part of the cotangent `ΔX` of isometric columns `X` that are not
+# uniquely determined (singular vectors of zero singular values, or the extra columns of a full
+# SVD), assuming that the determined part of `ΔX` has already been removed. Only the antihermitian
+# part of `X' * ΔX` (rotations among the columns of `X`) and the component of `ΔX` orthogonal to `X`
+# (rotations of the span of `X` into other directions) are gauge dependent.
+function _null_gauge_dependence(X, ΔX)
+    XᴴΔX = X' * ΔX
+    ΔX⊥ = mul!(copy(ΔX), X, XᴴΔX, -1, 1)
+    init = zero(real(eltype(XᴴΔX)))
+    return max(maximum(abs, project_antihermitian!(XᴴΔX); init), maximum(abs, ΔX⊥; init))
+end
+
 function check_and_prepare_svd_cotangents(
         U, S, Vᴴ, ΔU, ΔSmat, ΔVᴴ, r::Int, ind = Colon();
         degeneracy_atol::Real = default_pullback_rank_atol(S),
@@ -30,27 +42,39 @@ function check_and_prepare_svd_cotangents(
         m == size(ΔU, 1) || throw(DimensionMismatch(lazy"first dimension of ΔU ($(size(ΔU, 1))) does not match first dimension of U ($m)"))
         length(indU) == size(ΔU, 2) || throw(DimensionMismatch(lazy"length of selected U columns ($(length(indU))) does not match second dimension of ΔU ($(size(ΔU, 2)))"))
         if indU == indS
-            ΔU₀ = ΔU[:, J₁]
-            ΔgaugeU = max(ΔgaugeU, maximum(abs, view(ΔU, :, J₂); init = zero(ΔgaugeU)))
+            ΔU₁ = ΔU[:, J₁]
+            if !isempty(J₂) && is_leading_index(ind₀, r)
+                # The singular vectors U₂ of the (numerically) zero singular values are not uniquely
+                # determined, but their overlap with U₁ *is*: U₁' * U̇₂ = -U̇₁' * U₂.
+                # Fold the corresponding part of ΔU₂ into ΔU₁; only the remainder is gauge dependent.
+                U₂ = U[:, indU[J₂]]
+                ΔU₂ = ΔU[:, J₂]
+                U₁ᴴΔU₂ = U₁' * ΔU₂
+                mul!(ΔU₁, U₂, U₁ᴴΔU₂', -1, 1)
+                mul!(ΔU₂, U₁, U₁ᴴΔU₂, -1, 1)
+                ΔgaugeU = max(ΔgaugeU, _null_gauge_dependence(U₂, ΔU₂))
+            else
+                ΔgaugeU = max(ΔgaugeU, maximum(abs, view(ΔU, :, J₂); init = zero(ΔgaugeU)))
+            end
         elseif full_rank && indU == 1:m
-            ΔU₀ = ΔU[:, ind₀]
+            ΔU₁ = ΔU[:, ind₀]
             J₃ = (r + 1):m
             U₃ = view(U, :, J₃)
             ΔU₃ = ΔU[:, J₃]
             U₁ᴴΔU₃ = U₁' * ΔU₃ # gauge-invariant part
-            mul!(ΔU₀, U₃, U₁ᴴΔU₃', -1, 1)
+            mul!(ΔU₁, U₃, U₁ᴴΔU₃', -1, 1)
             mul!(ΔU₃, U₁, U₁ᴴΔU₃, -1, 1)
-            ΔgaugeU = max(ΔgaugeU, maximum(abs, ΔU₃; init = zero(ΔgaugeU)))
+            ΔgaugeU = max(ΔgaugeU, _null_gauge_dependence(U₃, ΔU₃))
         else
             throw(ArgumentError(lazy"Unexpected selection of U columns: indU = $indU, expected indS = $indS or 1:$m"))
         end
-        UᴴΔU₁₀ = U₁' * ΔU₀
-        ΔU₊ = mul!(ΔU₀, U₁, UᴴΔU₁₀, -1, 1)
-        aUᴴΔU₁₀ = antihermitian_columns!(UᴴΔU₁₀, ind₀)
+        UᴴΔU₁₁ = U₁' * ΔU₁
+        ΔU₊ = mul!(ΔU₁, U₁, UᴴΔU₁₁, -1, 1)
+        aUᴴΔU₁₁ = antihermitian_columns!(UᴴΔU₁₁, ind₀)
         Δgauge = max(Δgauge, ΔgaugeU)
     else
         ΔU₊ = nothing
-        aUᴴΔU₁₀ = zero!(similar(U₁, (r, length(ind₀))))
+        aUᴴΔU₁₁ = zero!(similar(U₁, (r, length(ind₀))))
     end
     if !iszerotangent(ΔVᴴ)
         ΔgaugeV = zero(eltype(S))
@@ -58,7 +82,17 @@ function check_and_prepare_svd_cotangents(
         length(indV) == size(ΔVᴴ, 1) || throw(DimensionMismatch(lazy"length of selected Vᴴ rows ($(length(indV))) does not match first dimension of ΔVᴴ ($(size(ΔVᴴ, 1)))"))
         if indV == indS
             ΔV₀ᴴ = ΔVᴴ[J₁, :]
-            ΔgaugeV = max(ΔgaugeV, maximum(abs, view(ΔVᴴ, J₂, :); init = zero(ΔgaugeV)))
+            if !isempty(J₂) && is_leading_index(ind₀, r)
+                # As for U: V₁' * V̇₂ = -V̇₁' * V₂ is determined, so fold that part of ΔV₂ into ΔV₁
+                V₂ᴴ = Vᴴ[indV[J₂], :]
+                ΔV₂ᴴ = ΔVᴴ[J₂, :]
+                V₁ᴴΔV₂ = V₁ᴴ * ΔV₂ᴴ'
+                mul!(ΔV₀ᴴ, V₁ᴴΔV₂, V₂ᴴ, -1, 1)
+                mul!(ΔV₂ᴴ, V₁ᴴΔV₂', V₁ᴴ, -1, 1)
+                ΔgaugeV = max(ΔgaugeV, _null_gauge_dependence(V₂ᴴ', ΔV₂ᴴ'))
+            else
+                ΔgaugeV = max(ΔgaugeV, maximum(abs, view(ΔVᴴ, J₂, :); init = zero(ΔgaugeV)))
+            end
         elseif full_rank && indV == 1:n
             ΔV₀ᴴ = ΔVᴴ[ind₀, :]
             J₃ = (r + 1):n
@@ -67,7 +101,7 @@ function check_and_prepare_svd_cotangents(
             V₁ᴴΔV₃ = V₁ᴴ * (ΔV₃ᴴ)' # gauge-invariant part
             mul!(ΔV₀ᴴ, V₁ᴴΔV₃, V₃ᴴ, -1, 1)
             mul!(ΔV₃ᴴ, V₁ᴴΔV₃', V₁ᴴ, -1, 1)
-            ΔgaugeV = max(ΔgaugeV, maximum(abs, ΔV₃ᴴ; init = zero(ΔgaugeV)))
+            ΔgaugeV = max(ΔgaugeV, _null_gauge_dependence(V₃ᴴ', ΔV₃ᴴ'))
         else
             throw(ArgumentError(lazy"Unexpected selection of Vᴴ rows: indV = $indV, expected indS = $indS or 1:$n"))
         end
@@ -81,17 +115,18 @@ function check_and_prepare_svd_cotangents(
     end
 
     S₀ = S[ind₀] # view fails broadcasting below on GPU
-    hUᴴΔAV₁₀ = (aUᴴΔU₁₀ .+ aVᴴΔV₁₀) .* inv_safe.(transpose(S₀) .- S₁, degeneracy_atol) # hermitian part of UᴴΔAV, restricted to rows 1:r and columns ind₀
-    aUᴴΔAV₁₀ = (aUᴴΔU₁₀ .- aVᴴΔV₁₀) .* inv_safe.(transpose(S₀) .+ S₁, degeneracy_atol) # antihermitian part of UᴴΔAV, restricted to rows 1:r and columns ind₀
+    hUᴴΔAV₁₀ = (aUᴴΔU₁₁ .+ aVᴴΔV₁₀) .* inv_safe.(transpose(S₀) .- S₁, degeneracy_atol) # hermitian part of UᴴΔAV, restricted to rows 1:r and columns ind₀
+    aUᴴΔAV₁₀ = (aUᴴΔU₁₁ .- aVᴴΔV₁₀) .* inv_safe.(transpose(S₀) .+ S₁, degeneracy_atol) # antihermitian part of UᴴΔAV, restricted to rows 1:r and columns ind₀
 
-    gaugepart = (abs.(transpose(S₀) .- S₁) .< degeneracy_atol) .* (aUᴴΔU₁₀ .+ aVᴴΔV₁₀)
+    gaugepart = (abs.(transpose(S₀) .- S₁) .< degeneracy_atol) .* (aUᴴΔU₁₁ .+ aVᴴΔV₁₀)
     Δgauge = max(Δgauge, maximum(abs, gaugepart; init = zero(Δgauge)))
 
     if !iszerotangent(ΔSmat)
         ΔS = diagview(ΔSmat)
         length(indS) == length(ΔS) || throw(DimensionMismatch(lazy"length of selected S values ($(length(indS))) does not match length of ΔS ($(length(ΔS)))"))
         hUᴴΔAV₁₀[ind₀ .+ r .* (0:(length(ind₀) - 1))] .+= real.(ΔS[J₁]) # diagonal entries
-        Δgauge = max(Δgauge, maximum(abs, ΔS[J₂]; init = zero(Δgauge)))
+        # ΔS[J₂] belongs to singular values below `rank_atol`, which are treated as zero. These
+        # are not differentiable, so their cotangents are discarded.
     end
 
     Δgauge ≤ gauge_atol ||
@@ -118,6 +153,12 @@ size `(m, n)`, `ΔU`, `ΔS` and `ΔVᴴ` can have sizes `(m, p)`, `(p, p)` and `
 and the argument `ind` is a list of length `p` indicating that these are cotangents corresponding to `U[:, ind]`, `S[ind, ind]` and `Vᴴ[ind, :]`,
 whereas cotangents with respect to the other rows and columns are zero.
 If `ind` is not present, `ΔU`, `ΔS` and `ΔVᴴ` are assumed to have the same size as `U`, `S` and `Vᴴ` respectively.
+
+Singular values smaller than `rank_atol` are treated as zero, in which case `A` is rank
+deficient. The pullback then corresponds to the derivative along perturbations of `A` that
+preserve its rank: cotangents of the zero singular values are discarded, since these are not
+differentiable, and so are the components of `ΔU` and `ΔVᴴ` that rotate the corresponding
+singular vectors among themselves, since these are not uniquely determined.
 
 A warning will be printed if the cotangents are not gauge-invariant, i.e. if the
 anti-hermitian part of `U' * ΔU + Vᴴ * ΔVᴴ'`, restricted to rows `i` and columns `j` for
@@ -309,6 +350,10 @@ magnitude less than `rank_atol` are missing from `S`. For the cotangents, an arb
 number of singular vectors or singular values can be missing, i.e. for a matrix `A` with
 size `(m, n)`, `diagview(ΔS)` can have length `pS`. In those cases, additionally `ind` is required to
 specify which singular vectors and values are present in `ΔS`.
+
+Singular values smaller than `rank_atol` are treated as zero; their cotangents are discarded,
+since these singular values are not differentiable. The result is the derivative along
+perturbations of `A` that preserve its rank.
 """
 function svd_vals_pullback!(
         ΔA, A, USVᴴ, ΔS, ind = Colon();

@@ -7,6 +7,7 @@ function test_mooncake_svd(T::Type, sz; kwargs...)
     summary_str = testargs_summary(T, sz)
     return @testset "Mooncake svd $summary_str" begin
         test_mooncake_svd_compact(T, sz; kwargs...)
+        T <: Number && test_mooncake_svd_compact_rank_deficient(T, sz; kwargs...)
         test_mooncake_svd_full(T, sz; kwargs...)
         test_mooncake_svd_vals(T, sz; kwargs...)
         test_mooncake_svd_trunc(T, sz; kwargs...)
@@ -35,6 +36,31 @@ function test_mooncake_svd_compact(
         Mooncake.TestUtils.test_rule(
             rng, call_and_zero!, svd_compact!, A, alg;
             output_tangent, atol, rtol, is_primitive = false
+        )
+    end
+end
+
+"""
+    test_mooncake_svd_compact_rank_deficient(T, sz; rng, atol, rtol)
+
+Test the Mooncake forward- and reverse-mode AD rule for `svd_compact` and its in-place variant
+on a rank-deficient matrix, through the gauge-invariant projectors onto its null spaces
+(see [`svd_null_projector_wrapper`](@ref)).
+"""
+function test_mooncake_svd_compact_rank_deficient(
+        T, sz;
+        rng = TestSuite.rng, atol::Real = 0, rtol::Real = precision(T)
+    )
+    return @testset "svd_compact rank deficient" begin
+        L, R = rank_deficient_factors(T, sz)
+        alg = MatrixAlgebraKit.select_algorithm(svd_compact, L * R)
+        Mooncake.TestUtils.test_rule(
+            rng, svd_null_projector_wrapper, svd_compact, L, R, alg;
+            atol, rtol, is_primitive = false
+        )
+        Mooncake.TestUtils.test_rule(
+            rng, svd!_null_projector_wrapper, svd_compact!, L, R, alg;
+            atol, rtol, is_primitive = false
         )
     end
 end
