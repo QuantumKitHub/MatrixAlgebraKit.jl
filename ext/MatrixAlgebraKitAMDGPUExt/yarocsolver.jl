@@ -614,7 +614,7 @@ for (fname, elty, relty) in
                 A::AbstractVector{<:StridedROCMatrix{$elty}},
                 S::StridedROCMatrix{$relty} = similar(first(A), $relty, (min(size(first(A))...), length(A))),
                 U::StridedROCArray{$elty, 3} = similar(first(A), $elty, size(first(A), 1), min(size(first(A))...), length(A)),
-                Vᴴ::StridedROCArray{$elty, 3} = similar(first(A), $elty, min(size(first(A))...), size(first(A), 2), length(A)),
+                Vᴴ::StridedROCArray{$elty, 3} = similar(first(A), $elty, min(size(first(A))...), size(first(A), 2), length(A));
                 tol::$relty = eps($relty),
                 max_sweeps::Int = 100,
                 check::Bool = CHECK_LIBRARY_CALLS[],
