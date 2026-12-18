@@ -33,6 +33,7 @@ export left_polar!, right_polar!
 export left_orth, right_orth, left_null, right_null
 export left_orth!, right_orth!, left_null!, right_null!
 export exponential, exponential!
+export power, power!
 
 export Householder, Native_HouseholderQR, Native_HouseholderLQ
 export DivideAndConquer, SafeDivideAndConquer, QRIteration, Bisection, Jacobi, SVDViaPolar
@@ -70,7 +71,7 @@ export notrunc, truncrank, trunctol, truncerror, truncfilter, truncmultiplets
     )
     eval(
         Expr(
-            :public, :left_polar_pullback!, :right_polar_pullback!,
+            :public, :power_pullback!, :left_polar_pullback!, :right_polar_pullback!,
             :qr_pullback!, :qr_null_pullback!, :lq_pullback!, :lq_null_pullback!,
             :eig_pullback!, :eig_trunc_pullback!, :eig_vals_pullback!,
             :eigh_pullback!, :eigh_trunc_pullback!, :eigh_vals_pullback!,
@@ -121,6 +122,7 @@ include("interface/schur.jl")
 include("interface/polar.jl")
 include("interface/orthnull.jl")
 include("interface/exponential.jl")
+include("interface/power.jl")
 
 include("implementations/projections.jl")
 include("implementations/truncation.jl")
@@ -135,6 +137,7 @@ include("implementations/schur.jl")
 include("implementations/polar.jl")
 include("implementations/orthnull.jl")
 include("implementations/exponential.jl")
+include("implementations/power.jl")
 
 include("common/gauge.jl") # needs to be defined after the functions are
 
@@ -144,8 +147,10 @@ include("pullbacks/eig.jl")
 include("pullbacks/eigh.jl")
 include("pullbacks/svd.jl")
 include("pullbacks/polar.jl")
+include("pullbacks/power.jl")
 
 include("pushforwards/polar.jl")
+include("pushforwards/power.jl")
 include("pushforwards/eig.jl")
 include("pushforwards/eigh.jl")
 include("pushforwards/svd.jl")

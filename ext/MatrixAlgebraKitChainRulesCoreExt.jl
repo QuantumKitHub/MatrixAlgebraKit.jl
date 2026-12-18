@@ -270,6 +270,41 @@ function ChainRulesCore.rrule(::typeof(right_polar!), A, PWᴴ, alg)
     return PWᴴ, right_polar_pullback
 end
 
+"""Pair the diagonal seed with the exponent derivative on a smooth branch."""
+function _power_exponent_pullback(D, R, G, p; atol = nothing, rtol = nothing)
+    d, r = diagview(D), diagview(R)
+    if iszero(p)
+        # Check the negative-side support, including exact zeros even in strict mode.
+        cutoff = MatrixAlgebraKit._power_cutoff(D, -1; atol = something(atol, 0), rtol)
+        if any(x -> MatrixAlgebraKit._power_discarded(x, cutoff), d)
+            return @not_implemented("power is discontinuous in the exponent at zero")
+        end
+    end
+    if eltype(D) <: Real && any((d .< 0) .& .!iszero.(r))
+        return @not_implemented("a negative real base requires a discrete exponent")
+    end
+    dr = map((x, y) -> iszero(y) ? zero(y) : y * log(x), d, r)
+    return ProjectTo(p)(real(dot(diagview(G), dr)))
+end
+
+function ChainRulesCore.rrule(::typeof(power), D::Diagonal, p::Real; alg = nothing, kwargs...)
+    algorithm = MatrixAlgebraKit.select_algorithm(power!, (D, p), alg; kwargs...)
+    R = power(D, p, algorithm)
+    function power_pullback(ΔR)
+        G = ProjectTo(R)(unthunk(ΔR))
+        G isa AbstractZero && return NoTangent(), G, p isa AbstractFloat ? G : NoTangent()
+        dD = MatrixAlgebraKit.power_pullback!(zero(R), D, R, G, p)
+        dp = p isa AbstractFloat ? @thunk(_power_exponent_pullback(D, R, G, p; algorithm.kwargs...)) : NoTangent()
+        return NoTangent(), ProjectTo(D)(dD), dp
+    end
+    return R, power_pullback
+end
+
+function ChainRulesCore.rrule(::typeof(power), D::Diagonal, p::Real, alg::Union{DefaultAlgorithm, DiagonalAlgorithm})
+    R, back = rrule(power, D, p; alg)
+    return R, ΔR -> (back(ΔR)..., NoTangent())
+end
+
 function ChainRulesCore.rrule(::typeof(project_hermitian), A, alg)
     Aₕ = project_hermitian(A, alg)
     function project_hermitian_pullback(ΔAₕ)

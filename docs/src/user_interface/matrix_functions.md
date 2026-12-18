@@ -37,3 +37,40 @@ MatrixAlgebraKit.MatrixFunctionViaLA
 MatrixAlgebraKit.MatrixFunctionViaEig
 MatrixAlgebraKit.MatrixFunctionViaEigh
 ```
+
+## Diagonal powers
+
+Use [`power`](@ref) for a diagonal matrix and a real exponent.
+For negative powers, providing either tolerance selects a numerical support.
+Omitting both tolerances requires an invertible input, while an explicit `rtol=0` discards exact zeros only.
+
+```julia
+D = Diagonal([4.0, 4.0, 0.0])
+R = power(D, -1//2; rtol=1e-8)
+out = similar(R)
+power!(D, -1//2, out; rtol=1e-8)  # Preserve D and reuse out.
+power!(copy(D), -1//2; rtol=1e-8)  # Overwrite the copy.
+```
+
+The ChainRules rule for the allocating call returns a diagonal input cotangent.
+For full matrix variations at a diagonal point, keep the original input and its power and call the derivative routines with dense variation buffers.
+They hold the exponent fixed and use divided differences, including the analytic limit at repeated entries.
+
+```julia
+H = [0.0 1.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0]
+dR = similar(H)
+dA = zeros(3, 3)
+MatrixAlgebraKit.power_pushforward!(H, D, R, dR, -1//2)
+MatrixAlgebraKit.power_pullback!(dA, D, R, H, -1//2)
+```
+
+The derivative uses the selected support at cutoff crossings, where the function can be discontinuous.
+For negative powers, retained entries of `R` must remain nonzero so that the derivative can distinguish them from discarded entries.
+Promote `D` before evaluation if a retained power would underflow.
+For `0 < p < 1` the matrix derivative is singular at a zero eigenvalue.
+
+```@docs; canonical=false
+power
+MatrixAlgebraKit.power_pushforward!
+MatrixAlgebraKit.power_pullback!
+```
