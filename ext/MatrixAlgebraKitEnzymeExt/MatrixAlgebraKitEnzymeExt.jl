@@ -600,4 +600,65 @@ function EnzymeRules.forward(
     end
 end
 
+
+for f! in (:project_hermitian!, :project_antihermitian!)
+    @eval begin
+        function EnzymeRules.augmented_primal(
+                config::EnzymeRules.RevConfigWidth{1},
+                func::Const{typeof($f!)},
+                ::Type{RT},
+                A::Annotation{<:AbstractMatrix},
+                arg::Annotation{<:AbstractMatrix},
+                alg::Const{<:MatrixAlgebraKit.AbstractAlgorithm},
+            ) where {RT}
+            ret = $f!(A.val, arg.val, alg.val)
+            dret = isa(arg, Const) ? make_zero(ret) : arg.dval
+            primal = EnzymeRules.needs_primal(config) ? ret : nothing
+            shadow = EnzymeRules.needs_shadow(config) ? dret : nothing
+            return EnzymeRules.AugmentedReturn(primal, shadow, dret)
+        end
+        function EnzymeRules.reverse(
+                config::EnzymeRules.RevConfigWidth{1},
+                func::Const{typeof($f!)},
+                ::Type{RT},
+                dret,
+                A::Annotation{<:AbstractMatrix},
+                arg::Annotation{<:AbstractMatrix},
+                alg::Const{<:MatrixAlgebraKit.AbstractAlgorithm},
+            ) where {RT}
+            if !isa(A, Const)
+                $f!(dret, dret, alg.val)
+                if !Base.mightalias(A.dval, dret)
+                    A.dval .+= dret
+                    zero!(dret)
+                end
+            else
+                zero!(dret)
+            end
+            return (nothing, nothing, nothing)
+        end
+        function EnzymeRules.forward(
+                config::EnzymeRules.FwdConfigWidth{1},
+                func::Const{typeof($f!)},
+                ::Type{RT},
+                A::Annotation{<:AbstractMatrix},
+                arg::Annotation{<:AbstractMatrix},
+                alg::Const{<:MatrixAlgebraKit.AbstractAlgorithm},
+            ) where {RT}
+            ret = $f!(A.val, arg.val, alg.val)
+            dret = isa(arg, Const) ? make_zero(ret) : arg.dval
+            isa(A, Const) ? zero!(dret) : $f!(A.dval, dret, alg.val)
+            if EnzymeRules.needs_primal(config) && EnzymeRules.needs_shadow(config)
+                return Duplicated(ret, dret)
+            elseif EnzymeRules.needs_primal(config)
+                return ret
+            elseif EnzymeRules.needs_shadow(config)
+                return dret
+            else
+                return nothing
+            end
+        end
+    end
+end
+
 end
