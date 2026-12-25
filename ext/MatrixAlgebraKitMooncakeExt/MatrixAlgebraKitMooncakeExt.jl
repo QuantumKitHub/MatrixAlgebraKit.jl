@@ -666,7 +666,7 @@ function Mooncake.rrule!!(::CoDual{typeof(svd_vals)}, A_dA::CoDual, alg_dalg::Co
     S = diagview(USVᴴ[2])
     S_codual = Mooncake.zero_fcodual(S)
     function svd_vals_adjoint(::NoRData)
-        S, dS = arrayify(S_codual)
+        _, dS = arrayify(S_codual)
         svd_vals_pullback!(dA, A, USVᴴ, dS)
         zero!(dS)
         return NoRData(), NoRData(), NoRData()
@@ -722,15 +722,15 @@ function Mooncake.rrule!!(::CoDual{typeof(svd_trunc!)}, A_dA::CoDual, USVᴴ_dUS
     # unpack variables
     A, dA = arrayify(A_dA)
     USVᴴ_dUSVᴴ_arr = arrayify.(Mooncake.primal(USVᴴ_dUSVᴴ), Mooncake.tangent(USVᴴ_dUSVᴴ))
-    USVᴴ, dUSVᴴ = first.(USVᴴ_dUSVᴴ_arr), last.(USVᴴ_dUSVᴴ_arr)
+    buffers, dUSVᴴ = first.(USVᴴ_dUSVᴴ_arr), last.(USVᴴ_dUSVᴴ_arr)
     alg = Mooncake.primal(alg_dalg)
 
     # store state prior to primal call
     Ac = copy(A)
-    USVᴴc = copy.(USVᴴ)
+    USVᴴc = copy.(buffers)
 
     # compute primal - capture full USVᴴ and ind
-    USVᴴ = svd_compact!(A, USVᴴ, alg.alg)
+    USVᴴ = svd_compact!(A, buffers, alg.alg)
     USVᴴtrunc, ind = MatrixAlgebraKit.truncate(svd_trunc!, USVᴴ, alg.trunc)
     ϵ = MatrixAlgebraKit.truncation_error(diagview(USVᴴ[2]), ind)
 
@@ -844,15 +844,15 @@ function Mooncake.rrule!!(::CoDual{typeof(svd_trunc_no_error!)}, A_dA::CoDual, U
     # unpack variables
     A, dA = arrayify(A_dA)
     USVᴴ_dUSVᴴ_arr = arrayify.(Mooncake.primal(USVᴴ_dUSVᴴ), Mooncake.tangent(USVᴴ_dUSVᴴ))
-    USVᴴ, dUSVᴴ = first.(USVᴴ_dUSVᴴ_arr), last.(USVᴴ_dUSVᴴ_arr)
+    buffers, dUSVᴴ = first.(USVᴴ_dUSVᴴ_arr), last.(USVᴴ_dUSVᴴ_arr)
     alg = Mooncake.primal(alg_dalg)
 
     # store state prior to primal call
     Ac = copy(A)
-    USVᴴc = copy.(USVᴴ)
+    USVᴴc = copy.(buffers)
 
     # compute primal - capture full USVᴴ and ind
-    USVᴴ = svd_compact!(A, USVᴴ, alg.alg)
+    USVᴴ = svd_compact!(A, buffers, alg.alg)
     USVᴴtrunc, ind = MatrixAlgebraKit.truncate(svd_trunc!, USVᴴ, alg.trunc)
 
     # pack output - note that we allocate new dUSVᴴtrunc because these aren't actually
