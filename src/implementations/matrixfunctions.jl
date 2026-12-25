@@ -49,9 +49,12 @@ _apply_eigh!(fA, V, fD) = project_hermitian!(mul!(fA, V * fD, V'))
 
 # Shared helpers for matrix functions with a restricted domain
 # -------------------------------------------------------------
-# `_clamp_domain_eigenvalues!` is for the functions whose domain includes its boundary and
-# `_check_domain_eigenvalues` for the ones that exclude it; see the manual section on domain
-# considerations for what that means for `domain_atol`.
+# `domain_atol` only ever admits more matrices: `_clamp_domain_eigenvalues!` moves the eigenvalues
+# that violate the domain within `domain_atol` onto its boundary, for the functions whose domain
+# includes that boundary. The functions that exclude it, `logarithm` and negative `power`, have no
+# boundary point to clamp onto, so they use `_check_excluded_domain` and `_check_nonzero_eigenvalues`,
+# which test the exact conditions and take no tolerance. See the manual section on domain
+# considerations.
 
 # Each algorithm obtains its eigenvalues with a different accuracy, so each brings its own default.
 default_domain_atol(λ, ::DiagonalAlgorithm) = _roundoff_domain_atol(λ)
@@ -72,67 +75,72 @@ end
 
 # The throwing branches live in `@noinline` helpers so that the reductions and broadcasts
 # below stay free of error-path code, which keeps them GPU friendly.
-@noinline function throw_negative_eigenvalue(λmin, atol, what, clampable)
-    advice = if clampable
-        "Pass a complex matrix to obtain the principal value, or increase `domain_atol` if the eigenvalue is a rounding artifact."
-    else
-        "Pass a complex matrix to obtain the principal value; increasing `domain_atol` cannot help, as this matrix function is " *
-            "undefined on the domain boundary itself."
-    end
+@noinline function throw_negative_eigenvalue(λmin, atol, what)
     return throw(
         DomainError(
             λmin,
-            "The matrix has $what beyond `domain_atol = $atol` and the result of this matrix function is complex. " * advice
+            "The matrix has $what beyond `domain_atol = $atol` and the result of this matrix function is complex. " *
+                "Pass a complex matrix to obtain the principal value, or increase `domain_atol` if the eigenvalue is a rounding artifact."
         )
     )
 end
 
-@noinline function throw_zero_eigenvalue(amin, atol)
+@noinline function throw_excluded_eigenvalue(λmin, what)
     return throw(
         DomainError(
-            amin,
-            "The matrix has a (numerically) zero eigenvalue within `domain_atol = $atol`, for which this matrix function is not defined. " *
-                "Decrease `domain_atol` if the eigenvalue is genuine and should not be treated as zero."
+            λmin,
+            "The matrix has $what and the result of this matrix function is complex. Pass a complex matrix to obtain the " *
+                "principal value; as this matrix function is undefined at zero, there is no boundary to clamp the eigenvalue onto."
         )
     )
 end
 
-# Real eigenvalues that are negative beyond `atol` cannot be expressed with the same (real) scalar
-# type. `clampable` only selects the advice in the error message.
-function _check_domain_eigenvalues(λ::AbstractVector{<:Real}, atol::Real, clampable::Bool = true)
-    λmin = minimum(λ; init = zero(eltype(λ)))
-    λmin < -atol && throw_negative_eigenvalue(λmin, atol, "a negative real eigenvalue", clampable)
-    return λ
+@noinline function throw_zero_eigenvalue()
+    return throw(DomainError(0, "The matrix has an exactly zero eigenvalue, for which this matrix function is not defined."))
 end
 
 # Complex eigenvalues of a real matrix: only eigenvalues (numerically) on the negative
 # real axis obstruct a real result; complex-conjugate pairs do not.
 _onaxis(x, atol) = abs(imag(x)) <= atol && real(x) < 0
 
-function _check_domain_eigenvalues(λ::AbstractVector{<:Complex}, atol::Real, clampable::Bool = true)
-    λmin = mapreduce(x -> _onaxis(x, atol) ? real(x) : zero(real(x)), min, λ; init = zero(real(eltype(λ))))
-    λmin < -atol && throw_negative_eigenvalue(λmin, atol, "an eigenvalue on the negative real axis", clampable)
-    return λ
+# Most negative eigenvalue on the negative real axis, or zero if there is none.
+_min_negative_eigenvalue(λ::AbstractVector{<:Real}, atol) = minimum(λ; init = zero(eltype(λ)))
+function _min_negative_eigenvalue(λ::AbstractVector{<:Complex}, atol)
+    return mapreduce(x -> _onaxis(x, atol) ? real(x) : zero(real(x)), min, λ; init = zero(real(eltype(λ))))
 end
 
-# Move the eigenvalues that violate the domain within `atol` onto the boundary.
+_negative_axis_description(::AbstractVector{<:Real}) = "a negative real eigenvalue"
+_negative_axis_description(::AbstractVector{<:Complex}) = "an eigenvalue on the negative real axis"
+
+# Real eigenvalues that are negative beyond `atol` cannot be expressed with the same (real) scalar
+# type; move the ones within `atol` onto the boundary.
 function _clamp_domain_eigenvalues!(λ::AbstractVector{<:Real}, atol::Real)
-    _check_domain_eigenvalues(λ, atol)
+    λmin = _min_negative_eigenvalue(λ, atol)
+    λmin < -atol && throw_negative_eigenvalue(λmin, atol, _negative_axis_description(λ))
     λ .= max.(λ, zero(eltype(λ)))
     return λ
 end
 
 function _clamp_domain_eigenvalues!(λ::AbstractVector{<:Complex}, atol::Real)
-    _check_domain_eigenvalues(λ, atol)
+    λmin = _min_negative_eigenvalue(λ, atol)
+    λmin < -atol && throw_negative_eigenvalue(λmin, atol, _negative_axis_description(λ))
     λ .= ifelse.(_onaxis.(λ, atol), zero(eltype(λ)), λ)
     return λ
 end
 
-# Reject (numerically) zero eigenvalues for functions that are undefined there,
-# e.g. `logarithm` and `power` with a negative exponent.
-function _check_nonzero_eigenvalues(λ, atol::Real)
-    amin = minimum(abs, λ; init = typemax(real(eltype(λ))))
-    amin <= atol && throw_zero_eigenvalue(amin, atol)
+# For a domain that excludes the origin, any eigenvalue that lies exactly on the negative real
+# axis obstructs a real result, as there is no boundary point to clamp it onto.
+function _check_excluded_domain(λ::AbstractVector)
+    λmin = _min_negative_eigenvalue(λ, zero(real(eltype(λ))))
+    λmin < 0 && throw_excluded_eigenvalue(λmin, _negative_axis_description(λ))
+    return λ
+end
+
+# Reject exactly zero eigenvalues for functions that are undefined there, e.g. `logarithm` and
+# `power` with a negative exponent. Eigenvalues that are merely small are admitted: the result is
+# then large, but finite.
+function _check_nonzero_eigenvalues(λ)
+    any(iszero, λ) && throw_zero_eigenvalue()
     return λ
 end
 

@@ -12,10 +12,12 @@ whose eigenvalues have imaginary part in `(-π, π]`.
 
 The scalar type of the output matches that of the input.
 As a consequence, a real matrix with eigenvalues on the negative real axis, for which the principal logarithm is complex, leads to a `DomainError`; pass a complex matrix to obtain the principal value.
-A matrix with (numerically) zero eigenvalues has no logarithm and also leads to a `DomainError`.
-Both checks use a tolerance `domain_atol`, which defaults to [`default_domain_atol`](@ref). As the
-origin is excluded from the domain, there is no boundary to clamp onto and raising `domain_atol`
-rejects more matrices rather than fewer; see [Domain considerations](@ref sec_matrixfunction_domain).
+A matrix with an exactly zero eigenvalue has no logarithm and also leads to a `DomainError`;
+eigenvalues that are merely small yield a large but finite result.
+As the origin is excluded from the domain, there is no boundary to clamp a roundoff-negative
+eigenvalue onto, so `domain_atol` is not used by the spectrum-based algorithms, and only bounds the
+imaginary part of the result for [`MatrixFunctionViaLA`](@ref); see
+[Domain considerations](@ref sec_matrixfunction_domain).
 
 !!! note
     The bang method `logarithm!` optionally accepts the output structure and possibly destroys the input matrix `A`.

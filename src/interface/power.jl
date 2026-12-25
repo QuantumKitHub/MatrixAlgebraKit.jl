@@ -18,12 +18,14 @@ The scalar type of the output matches that of the input.
 As a consequence, for fractional `p`, a real matrix with eigenvalues on the negative
 real axis, for which the principal power is complex, leads to a `DomainError`; pass a
 complex matrix to obtain the principal value.
-For any `p < 0`, integer or fractional, (numerically) zero eigenvalues also lead to a `DomainError`.
+For any `p < 0`, integer or fractional, an exactly zero eigenvalue also leads to a `DomainError`;
+eigenvalues that are merely small yield a large but finite result.
 
-Both checks use a tolerance `domain_atol`, which defaults to [`default_domain_atol`](@ref). For
-`p > 0` it clamps eigenvalues that are negative within the tolerance onto zero, so that raising it
-accepts more matrices, whereas for `p < 0` it is a rejection radius around the origin and raising it
-rejects more; see [Domain considerations](@ref sec_matrixfunction_domain).
+For fractional `p > 0`, eigenvalues that are negative within the tolerance `domain_atol` are
+considered rounding artifacts and clamped onto zero, where `domain_atol` defaults to
+[`default_domain_atol`](@ref), so that raising it accepts more matrices. For `p < 0` the origin is
+excluded from the domain, there is no boundary to clamp onto and `domain_atol` is not used; see
+[Domain considerations](@ref sec_matrixfunction_domain).
 
 !!! note
     The bang method `power!` optionally accepts the output structure and
@@ -43,5 +45,9 @@ function default_power_algorithm(::Type{T}; kwargs...) where {T <: Diagonal}
 end
 
 function default_algorithm(::typeof(power!), ::Tuple{A, P}; kwargs...) where {A, P}
+    return default_algorithm(power!, Tuple{A, P}; kwargs...)
+end
+# the type-level method is what downstream packages (e.g. TensorKit) use to select an algorithm
+function default_algorithm(::typeof(power!), ::Type{Tuple{A, P}}; kwargs...) where {A, P}
     return default_power_algorithm(A; kwargs...)
 end

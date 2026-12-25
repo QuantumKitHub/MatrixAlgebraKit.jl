@@ -39,11 +39,11 @@ As this algorithm requires no LAPACK support, it also applies at arbitrary preci
 
 Algorithm type for computing a function of a matrix by computing its hermitian eigenvalue decomposition and applying the function to the eigenvalues.
 The `eigh_alg` specifies which hermitian eigendecomposition implementation to use.
-For matrix functions with a restricted domain (e.g. [`squareroot`](@ref) and [`logarithm`](@ref)),
+For matrix functions with a restricted domain (e.g. [`squareroot`](@ref)),
 `domain_atol` specifies the absolute tolerance within which eigenvalues that violate the domain are
-treated as rounding artifacts, with a negative value denoting the default tolerance
-[`default_domain_atol`](@ref). Depending on the function, such eigenvalues are clamped onto the
-domain boundary or rejected; see [Domain considerations](@ref sec_matrixfunction_domain).
+treated as rounding artifacts and clamped onto the domain boundary, with a negative value denoting
+the default tolerance [`default_domain_atol`](@ref). Functions whose domain excludes its boundary
+do not use it; see [Domain considerations](@ref sec_matrixfunction_domain).
 """
 struct MatrixFunctionViaEigh{A <: AbstractAlgorithm} <: AbstractAlgorithm
     eigh_alg::A
@@ -63,11 +63,11 @@ end
 
 Algorithm type for computing a function of a matrix by computing its eigenvalue decomposition and applying the function to the eigenvalues.
 The `eig_alg` specifies which eigendecomposition implementation to use.
-For matrix functions with a restricted domain (e.g. [`squareroot`](@ref) and [`logarithm`](@ref)),
+For matrix functions with a restricted domain (e.g. [`squareroot`](@ref)),
 `domain_atol` specifies the absolute tolerance within which eigenvalues that violate the domain are
-treated as rounding artifacts, with a negative value denoting the default tolerance
-[`default_domain_atol`](@ref). Depending on the function, such eigenvalues are clamped onto the
-domain boundary or rejected; see [Domain considerations](@ref sec_matrixfunction_domain).
+treated as rounding artifacts and clamped onto the domain boundary, with a negative value denoting
+the default tolerance [`default_domain_atol`](@ref). Functions whose domain excludes its boundary
+do not use it; see [Domain considerations](@ref sec_matrixfunction_domain).
 """
 struct MatrixFunctionViaEig{A <: AbstractAlgorithm} <: AbstractAlgorithm
     eig_alg::A

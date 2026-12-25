@@ -59,14 +59,13 @@ function test_logarithm_hermitian(
     end
 end
 
-# Domain handling. `logarithm` is undefined both on the negative real axis and at zero, and the
-# two interact: an eigenvalue that is negative only by roundoff gets clamped onto the boundary,
-# i.e. to zero, where there is still no logarithm. So unlike `squareroot`, the clamp does not
-# rescue such a matrix and a `DomainError` is still the correct outcome.
+# Domain handling. `logarithm` is undefined both on the negative real axis and at zero, so unlike
+# `squareroot` there is no boundary to clamp a roundoff-negative eigenvalue onto, and `domain_atol`
+# plays no role: the checks are exact, whatever the tolerance.
 #
 # `hermitian_output = true`: see `squareroot.jl`.
 # `supports_domain_atol = false`: for `MatrixFunctionViaLA`, which inspects only the realness of
-# the result rather than the spectrum, so it silently accepts singular input.
+# the result rather than the spectrum, so it treats small eigenvalues differently.
 function test_logarithm_domain(
         T::Type, sz, algs;
         hermitian_output = false, supports_domain_atol = true, kwargs...
@@ -89,39 +88,43 @@ function test_logarithm_domain(
 
         supports_domain_atol || continue
 
-        # (numerically) zero eigenvalue: no logarithm exists
-        λzero = collect(R, 1:n)
-        λzero[1] = zero(R)
-        @test_throws DomainError logarithm(instantiate_hermitian_spectrum(T, sz, λzero), alg)
+        # an exactly zero eigenvalue: no logarithm exists. Only exact input can carry one, as a
+        # decomposition yields a roundoff-sized eigenvalue of either sign instead.
+        if T <: Diagonal
+            λzero = collect(R, 1:n)
+            λzero[1] = zero(R)
+            @test_throws DomainError logarithm(instantiate_hermitian_spectrum(T, sz, λzero), alg)
+        end
 
-        # roundoff-scale negative eigenvalue: too close to the excluded boundary to be admissible
-        λtiny = collect(R, 1:n)
-        λtiny[1] = -eps(R)
-        Atiny = instantiate_hermitian_spectrum(T, sz, λtiny)
-        @test_throws DomainError logarithm(Atiny, alg)
-
-        # here `domain_atol` is a rejection radius rather than a clamping radius, so raising it
-        # cannot rescue such a matrix: it only widens the range of eigenvalues that are rejected.
-        # `λwide` is in domain at the default tolerance yet rejected at the wider one.
+        # a small negative eigenvalue: the origin is excluded from the domain, so there is no
+        # boundary to clamp it onto and it is rejected however large `domain_atol` is
+        λneg = collect(R, 1:n)
+        λneg[1] = -sqrt(eps(R))
+        Aneg = instantiate_hermitian_spectrum(T, sz, λneg)
         wide_alg = with_domain_atol(alg, domain_test_atol(alg, R))
-        @test_throws DomainError logarithm(Atiny, wide_alg)
-        λwide = collect(R, 1:n)
-        λwide[1] = -sqrt(eps(R))
-        Awide = instantiate_hermitian_spectrum(T, sz, λwide)
-        @test_throws DomainError logarithm(Awide, wide_alg)
-
         if eltype(T) <: Real || hermitian_output
-            # at the default tolerance the same eigenvalue is out of domain for being negative
-            # rather than for being zero, and the reported value is the one the decomposition
-            # produced rather than a clamped stand-in
-            @test_throws DomainError logarithm(Awide, alg)
+            @test_throws DomainError logarithm(Aneg, alg)
+            @test_throws DomainError logarithm(Aneg, wide_alg)
+            # the reported value is the eigenvalue the decomposition produced
             err = try
-                logarithm(Awide, alg)
+                logarithm(Aneg, alg)
             catch e
                 e
             end
-            @test err isa DomainError && !iszero(err.val)
+            @test err isa DomainError && err.val < 0
+        else
+            # a complex matrix has a complex principal logarithm, however small the eigenvalue
+            logAneg = @testinferred logarithm(Aneg, alg)
+            @test exponential(logAneg) ≈ Aneg
         end
+
+        # a small positive eigenvalue is in the domain, and yields a large but finite result
+        λpos = collect(R, 1:n)
+        λpos[1] = sqrt(eps(R))
+        Apos = instantiate_hermitian_spectrum(T, sz, λpos)
+        logApos = @testinferred logarithm(Apos, wide_alg)
+        @test all(isfinite, logApos)
+        @test exponential(logApos) ≈ Apos
     end
 end
 

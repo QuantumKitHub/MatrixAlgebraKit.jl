@@ -30,6 +30,10 @@ function test_power(T::Type, sz; ps = (0, 1, 2, -1, 3), qs = (1 // 2, 3 // 4, -1
             @test A == Ac
         end
 
+        # algorithm selection by type, as downstream packages use it, agrees with that by value
+        @test MatrixAlgebraKit.default_algorithm(power!, Tuple{typeof(A), R}) ==
+            MatrixAlgebraKit.select_algorithm(power!, (A, one(R)))
+
         @test power(A, 0) ≈ I
         @test power(A, 1) ≈ A
         @test power(A, 2) ≈ A * A
@@ -148,9 +152,9 @@ end
 # fractional exponent, since `0^p` is well defined there.
 #
 # `hermitian_output = true`: see `squareroot.jl`. `supports_domain_atol = false`: see `logarithm.jl`.
-# A negative exponent excludes the origin from the domain whether or not it is an integer, so a
-# numerically singular matrix is a `DomainError` for `p = -1` just as it is for fractional `p < 0`,
-# on every algorithm that inspects the spectrum.
+# A negative exponent excludes the origin from the domain whether or not it is an integer, so an
+# exactly singular matrix is a `DomainError` for `p = -1` just as it is for fractional `p < 0`, and
+# there is no boundary to clamp onto: `domain_atol` only applies to positive fractional exponents.
 function test_power_domain(
         T::Type, sz, algs;
         hermitian_output = false, supports_domain_atol = true, kwargs...
@@ -186,15 +190,18 @@ function test_power_domain(
         @test eltype(powAtiny) == eltype(Atiny)
         @test powAtiny * powAtiny ≈ Atiny atol = sqrt(eps(R))
 
-        # a negative exponent additionally requires a nonzero spectrum, integer or not
-        λzero = collect(R, 1:n)
-        λzero[1] = zero(R)
-        Azero = instantiate_hermitian_spectrum(T, sz, λzero)
-        @test_throws DomainError power(Azero, -half, alg)
-        @test_throws DomainError power(Azero, -1, alg)
+        # a negative exponent additionally requires a nonzero spectrum, integer or not. Only exact
+        # input can carry an exactly zero eigenvalue, as a decomposition yields a roundoff-sized
+        # eigenvalue of either sign instead.
+        if T <: Diagonal
+            λzero = collect(R, 1:n)
+            λzero[1] = zero(R)
+            Azero = instantiate_hermitian_spectrum(T, sz, λzero)
+            @test_throws DomainError power(Azero, -half, alg)
+            @test_throws DomainError power(Azero, -1, alg)
+        end
 
-        # an explicit `domain_atol` widens the clamping radius for a positive fractional exponent,
-        # and the rejection radius for a negative one
+        # an explicit `domain_atol` widens the clamping radius for a positive fractional exponent
         λwide = collect(R, 1:n)
         λwide[1] = -sqrt(eps(R))
         Awide = instantiate_hermitian_spectrum(T, sz, λwide)
@@ -204,7 +211,17 @@ function test_power_domain(
         end
         powAwide = @testinferred power(Awide, half, wide_alg)
         @test powAwide * powAwide ≈ Awide atol = sqrt(sqrt(eps(R)))
-        @test_throws DomainError power(Awide, -half, wide_alg)
+
+        # but for a negative fractional exponent there is no boundary to clamp onto, so it cannot
+        # rescue a negative eigenvalue
+        if eltype(T) <: Real || hermitian_output
+            @test_throws DomainError power(Awide, -half, alg)
+            @test_throws DomainError power(Awide, -half, wide_alg)
+        end
+
+        # a small but nonzero eigenvalue is admitted by a negative integer exponent, and yields a
+        # large but finite result
+        @test all(isfinite, @testinferred(power(Awide, -1, wide_alg)))
     end
 end
 

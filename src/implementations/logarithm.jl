@@ -31,35 +31,31 @@ function logarithm!(A::AbstractMatrix, logA, alg::MatrixFunctionViaLA)
     return logA
 end
 
+# `log(0)` does not exist, so the domain excludes the origin and there is no boundary to clamp onto:
+# `domain_atol` plays no role for the spectrum-based algorithms below, which test the exact
+# conditions instead.
 function logarithm!(A::AbstractMatrix, logA, alg::MatrixFunctionViaEigh)
     check_input(logarithm!, A, logA, alg)
     D, V = eigh_full!(A, alg.eigh_alg)
-    diag_alg = DiagonalAlgorithm(; domain_atol = _resolve_domain_atol(diagview(D), alg))
-    return _apply_eigh!(logA, V, logarithm!(D, D, diag_alg))
+    return _apply_eigh!(logA, V, logarithm!(D, D, DiagonalAlgorithm()))
 end
 
 function logarithm!(A::AbstractMatrix, logA, alg::MatrixFunctionViaEig)
     check_input(logarithm!, A, logA, alg)
     D, V = eig_full!(A, alg.eig_alg)
     λ = diagview(D)
-    atol = _resolve_domain_atol(λ, alg)
-    _check_nonzero_eigenvalues(λ, atol)
+    _check_nonzero_eigenvalues(λ)
     # a real result requires the spectrum to stay off the negative real axis
-    eltype(A) <: Real && _check_domain_eigenvalues(λ, atol, false)
-    diag_alg = DiagonalAlgorithm(; domain_atol = atol)
-    return _apply_eig!(logA, V, logarithm!(D, D, diag_alg))
+    eltype(A) <: Real && _check_excluded_domain(λ)
+    return _apply_eig!(logA, V, logarithm!(D, D, DiagonalAlgorithm()))
 end
 
 # Diagonal logic
 # --------------
 function logarithm!(A::AbstractMatrix, logA, alg::DiagonalAlgorithm)
     check_input(logarithm!, A, logA, alg)
-    λ = diagview(logA)
-    copy!(λ, diagview(A))
-    atol = _resolve_domain_atol(λ, alg)
-    # `log(0)` does not exist, so the origin is excluded from the domain and nothing is clamped
-    _check_nonzero_eigenvalues(λ, atol)
-    eltype(λ) <: Real && _check_domain_eigenvalues(λ, atol, false)
-    λ .= log.(λ)
-    return logA
+    λ = diagview(A)
+    _check_nonzero_eigenvalues(λ)
+    eltype(λ) <: Real && _check_excluded_domain(λ)
+    return map_diagonal!(log, logA, A)
 end

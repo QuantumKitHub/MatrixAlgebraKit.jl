@@ -37,7 +37,10 @@ function power!(A::AbstractMatrix, p::Real, powA, alg::MatrixFunctionViaEigh)
     iszero(p) && return one!(powA)
     isone(p) && ((powA === A || copy!(powA, A)); return powA)
     D, V = eigh_full!(A, alg.eigh_alg)
-    diag_alg = DiagonalAlgorithm(; domain_atol = _resolve_domain_atol(diagview(D), alg))
+    # only a positive fractional exponent clamps, so only then is the default tolerance needed
+    λ = diagview(D)
+    atol = p > 0 && !isinteger(p) ? _resolve_domain_atol(λ, alg) : zero(real(eltype(λ)))
+    diag_alg = DiagonalAlgorithm(; domain_atol = atol)
     if isinteger(p)
         _apply_eigh!(powA, V, power!(D, p, D, diag_alg))
     else
@@ -53,34 +56,36 @@ function power!(A::AbstractMatrix, p::Real, powA, alg::MatrixFunctionViaEig)
     isone(p) && ((powA === A || copy!(powA, A)); return powA)
     D, V = eig_full!(A, alg.eig_alg)
     λ = diagview(D)
-    atol = _resolve_domain_atol(λ, alg)
-    # a negative exponent excludes the origin from the domain, whether or not it is an integer
-    p < 0 && _check_nonzero_eigenvalues(λ, atol)
-    # only a fractional power of a real matrix needs the spectrum off the negative real axis
+    # only a fractional power of a real matrix needs the spectrum off the negative real axis;
+    # the remaining domain checks happen in the `DiagonalAlgorithm` kernel on the complex spectrum
     if eltype(A) <: Real && !isinteger(p)
-        p < 0 ? _check_domain_eigenvalues(λ, atol, false) : _clamp_domain_eigenvalues!(λ, atol)
+        p < 0 ? _check_excluded_domain(λ) : _clamp_domain_eigenvalues!(λ, _resolve_domain_atol(λ, alg))
     end
-    diag_alg = DiagonalAlgorithm(; domain_atol = atol)
-    return _apply_eig!(powA, V, power!(D, p, D, diag_alg))
+    return _apply_eig!(powA, V, power!(D, p, D, DiagonalAlgorithm()))
 end
 
 # Diagonal logic
 # --------------
+# The elementwise kernel, separated out so that specific exponents can be specialized.
+_power_value(x, p::Real) = x^p
+
 function power!(A::AbstractMatrix, p::Real, powA, alg::DiagonalAlgorithm)
     check_input(power!, A, p, powA, alg)
     iszero(p) && return one!(powA)
     isone(p) && ((powA === A || copy!(powA, A)); return powA)
-    λ = diagview(powA)
-    copy!(λ, diagview(A))
-    # a nonnegative integer exponent is defined for every square matrix and needs no tolerance
-    if p < 0 || !isinteger(p)
+    λ = diagview(A)
+    if p < 0
+        # a negative exponent excludes the origin from the domain, whether or not it is an integer,
+        # so there is no boundary to clamp onto and `domain_atol` plays no role
+        _check_nonzero_eigenvalues(λ)
+        eltype(λ) <: Real && !isinteger(p) && _check_excluded_domain(λ)
+    elseif eltype(λ) <: Real && !isinteger(p)
+        # `0^p = 0` for `p > 0`, so the domain includes its boundary and roundoff-negative
+        # eigenvalues are clamped onto it
         atol = _resolve_domain_atol(λ, alg)
-        # a negative exponent excludes the origin from the domain, whether or not it is an integer
-        p < 0 && _check_nonzero_eigenvalues(λ, atol)
-        if eltype(λ) <: Real && !isinteger(p)
-            p < 0 ? _check_domain_eigenvalues(λ, atol, false) : _clamp_domain_eigenvalues!(λ, atol)
-        end
+        λmin = _min_negative_eigenvalue(λ, atol)
+        λmin < -atol && throw_negative_eigenvalue(λmin, atol, _negative_axis_description(λ))
+        return map_diagonal!(x -> _power_value(max(x, zero(x)), p), powA, A)
     end
-    λ .= λ .^ p
-    return powA
+    return map_diagonal!(x -> _power_value(x, p), powA, A)
 end
