@@ -295,19 +295,17 @@ function gesvdp!(
     chkstride1(A, U, S, Vᴴ)
     m, n = size(A)
     minmn = min(m, n)
-    if length(U) == length(Vᴴ) == 0
-        jobz = 'N'
-        econ = 1
+    jobz, econ = if length(U) == length(Vᴴ) == 0
+        'N', 1
     else
-        jobz = 'V'
         size(U, 1) == m ||
             throw(DimensionMismatch("row size mismatch between A and U"))
         size(Vᴴ, 2) == n ||
             throw(DimensionMismatch("column size mismatch between A and Vᴴ"))
         if size(U, 2) == size(Vᴴ, 1) == minmn
-            econ = 1
+            'V', 1
         elseif size(U, 2) == m && size(Vᴴ, 1) == n
-            econ = 0
+            'V', 0
         else
             throw(DimensionMismatch("invalid column size of U or row size of Vᴴ"))
         end
@@ -1075,11 +1073,11 @@ function heevd!(
     lda = max(1, stride(A, 2))
     dh = cuSOLVER.dense_handle()
     length(W) == n || throw(DimensionMismatch("size mismatch between A and W"))
-    if length(V) == 0
-        jobz = 'N'
+    jobz = if length(V) == 0
+        'N'
     else
         size(V) == (n, n) || throw(DimensionMismatch("size mismatch between A and V"))
-        jobz = 'V'
+        'V'
     end
 
     params = cuSOLVER.CuSolverParameters()
