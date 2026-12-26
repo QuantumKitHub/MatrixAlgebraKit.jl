@@ -1,7 +1,7 @@
 using MatrixAlgebraKit
 using ChainRulesCore, ChainRulesTestUtils, Zygote
 using MatrixAlgebraKit: diagview, TruncatedAlgorithm, PolarViaSVD
-using LinearAlgebra: UpperTriangular, Diagonal, Hermitian, mul!
+using LinearAlgebra: UpperTriangular, Diagonal, Hermitian, mul!, diag, dot
 
 for f in
     (
@@ -810,6 +810,60 @@ function test_chainrules_projections(
                 Δ_copy = deepcopy(Δ)
                 test_rrule(project_antihermitian, A, alg; output_tangent = Δ, atol, rtol)
                 @test isequal(Δ, Δ_copy)
+            end
+        end
+    end
+end
+
+function test_chainrules_power()
+    return @testset "Power ChainRules AD rules" begin
+        @testset "Diagonal power rule" begin
+            D = Diagonal([4.0, 4.0, 1.0e-16])
+            G = [2.0 3 0; 1 4 0; 0 0 1]
+            for p in (0.5, -0.25, 0.7)
+                R, back = rrule(power, D, p; rtol = 1.0e-8)
+                _, dD, dp = back(@thunk G)
+                @test dD isa Diagonal
+                @test dD ≈ Diagonal(diag(G) .* p .* diag(R) ./ diag(D))
+                @test unthunk(dp) ≈ dot(diag(G), diag(R) .* log.(diag(D)))
+                @test back(2G)[2] ≈ 2dD
+                @test back(ZeroTangent())[2] isa AbstractZero
+                @test only(Zygote.gradient(A -> dot(G, power(A, p; rtol = 1.0e-8)), D)) ≈ dD
+            end
+
+            A = Diagonal([1.0 + im, 2.0 - im])
+            R, back = rrule(power, A, 0.5)
+            W = Diagonal([1.0im, 2.0])
+            _, dA, dp = back(W)
+            @test dA ≈ W * inv(2R')
+            @test unthunk(dp) ≈ real(dot(W, R * log(A)))
+            @test rrule(power, D, 1)[2](one(D))[3] isa NoTangent
+        end
+
+        @testset "Explicit power algorithms" begin
+            D = Diagonal([4.0, 0.25])
+            G = one(D)
+            for alg in (DefaultAlgorithm(; rtol = 0.125), DiagonalAlgorithm(; atol = 0.5))
+                _, back = rrule(power, D, -1.0, alg)
+                _, dD, dp, dalg = back(G)
+                @test dalg isa NoTangent
+                @test dD ≈ Diagonal([-1 / 16, 0.0])
+                @test unthunk(dp) ≈ log(4) / 4
+                @test only(Zygote.gradient(A -> dot(G, power(A, -1.0, alg)), D)) ≈ dD
+                @test only(Zygote.gradient(A -> dot(G, power(A, -1.0; alg)), D)) ≈ dD
+                @test unthunk(rrule(power, D, 0.0; alg)[2](G)[3]) isa ChainRulesCore.NotImplemented
+            end
+        end
+
+        @testset "Exponent at zero" begin
+            D = Diagonal([0.25])
+            _, back = rrule(power, D, 0.0)
+            @test unthunk(back(one(D))[3]) ≈ log(0.25)
+            for (A, atol) in ((D, 0.5), (zero(D), nothing))
+                _, back = rrule(power, A, 0.0; atol)
+                _, dD, dp = back(one(A))
+                @test iszero(dD)
+                @test unthunk(dp) isa ChainRulesCore.NotImplemented
             end
         end
     end

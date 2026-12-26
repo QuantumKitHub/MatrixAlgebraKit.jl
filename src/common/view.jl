@@ -39,7 +39,10 @@ into the diagonal elements of destination `dst`.
 
 See also [`map_diagonal`](@ref).
 """
-map_diagonal!(f, dst, src, srcs...) = (diagview(dst) .= f.(diagview(src), map(diagview, srcs)...); dst)
+function map_diagonal!(f::F, dst, src, srcs...) where {F}
+    diagview(dst) .= f.(diagview(src), map(diagview, srcs)...)
+    return dst
+end
 
 # triangularind
 function lowertriangularind(A::AbstractMatrix)
